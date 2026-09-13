@@ -1,0 +1,15 @@
+{
+  "name": "foryourotakulife",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/public-main.mjs",
+    "prepare": "node scripts/prepare.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.mjs",
+    "check": "node scripts/check-public.mjs"
+  }
+}

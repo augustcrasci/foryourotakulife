@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "updatedAt": "2026-04-14T00:00:00.000Z",
+  "defaults": {
+    "areaId": "JP13",
+    "regionId": "all",
+    "rowLimit": 8,
+    "startDayOffset": 30
+  },
+  "items": [
+    {
+      "matchTitle": "胡桃のあと土屋李央のまだ寝ちゃだめっ！！",
+      "query": "胡桃のあと土屋李央のまだ寝ちゃだめっ！！",
+      "aliases": [
+        "胡桃のあと土屋李央のまだ寝ちゃだめっ！！"
+      ],
+      "programUrl": "https://www.joqr.co.jp/qr/program/nechame/"
+    }
+  ]
+}

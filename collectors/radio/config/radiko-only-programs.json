@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "slug": "radiko-pontsuka",
+      "title": "PONTSUKA!!",
+      "query": "PONTSUKA!!",
+      "aliases": [
+        "PONTSUKA!!"
+      ],
+      "description": "Radiko 전용으로 수동 등록한 라디오입니다.",
+      "officialUrl": "https://bayfm.co.jp/program/bump",
+      "preferredStationId": "BAYFM78"
+    },
+    {
+      "slug": "radiko-kitani-ann-zero",
+      "title": "キタニタツヤのオールナイトニッポン0(ZERO)",
+      "query": "キタニタツヤのオールナイトニッポン0 ZERO",
+      "aliases": [
+        "キタニタツヤのオールナイトニッポン0(ZERO)",
+        "キタニタツヤのオールナイトニッポン0"
+      ],
+      "description": "Radiko 전용으로 수동 등록한 라디오입니다.",
+      "officialUrl": "https://www.allnightnippon.com/kitani/",
+      "preferredStationId": "LFR"
+    },
+    {
+      "slug": "radiko-minase-melody-flag",
+      "title": "水瀬いのり MELODY FLAG",
+      "query": "水瀬いのり MELODY FLAG",
+      "aliases": [
+        "水瀬いのり MELODY FLAG"
+      ],
+      "description": "Radiko 전용으로 수동 등록한 라디오입니다.",
+      "officialUrl": "https://www.joqr.co.jp/qr/program/mmf/",
+      "performers": [
+        "水瀬いのり"
+      ],
+      "preferredStationId": "QRR"
+    },
+    {
+      "slug": "radiko-南條愛乃とおしゃべりな夜",
+      "title": "南條愛乃とおしゃべりな夜",
+      "query": "南條愛乃とおしゃべりな夜",
+      "description": "Radiko 전용으로 수동 등록한 라디오입니다.",
+      "performers": [
+        "南條愛乃"
+      ]
+    }
+  ]
+}

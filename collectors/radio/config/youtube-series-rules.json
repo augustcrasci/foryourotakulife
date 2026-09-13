@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "globalRules": [],
+  "channels": {
+    "youtube-agqr": {
+      "rules": [
+        {
+          "programTitle": "スギ薬局presents小野賢章のビビビ! ダイジェスト",
+          "contentKind": "digest",
+          "containsAll": [
+            "スギ薬局presents小野賢章のビビビ",
+            "ダイジェスト"
+          ]
+        },
+        {
+          "programTitle": "スギ薬局presents小野賢章のビビビ!",
+          "contentKind": "main",
+          "containsAny": [
+            "スギ薬局presents小野賢章のビビビ"
+          ],
+          "excludeAny": [
+            "ダイジェスト"
+          ]
+        },
+        {
+          "programTitle": "伊達さゆりの 伊達にラジオやってません!!!",
+          "contentKind": "main",
+          "containsAny": [
+            "伊達さゆりの 伊達にラジオやってません"
+          ]
+        },
+        {
+          "programTitle": "A&GアカデミーPresents 花野彩晴・涼川苺莉のましゅまろTwilight",
+          "contentKind": "main",
+          "containsAny": [
+            "花野彩晴・涼川苺莉のましゅまろTwilight"
+          ]
+        },
+        {
+          "programTitle": "結婚式は あいのなかで",
+          "contentKind": "main",
+          "containsAny": [
+            "結婚式は あいのなかで"
+          ]
+        },
+        {
+          "programTitle": "A&G TRIBAL RADIO ????",
+          "contentKind": "main",
+          "containsAny": [
+            "????"
+          ]
+        },
+        {
+          "programTitle": "A&G TRIBAL RADIO エジソン",
+          "contentKind": "main",
+          "containsAny": [
+            "エジソン"
+          ]
+        }
+      ]
+    }
+  }
+}

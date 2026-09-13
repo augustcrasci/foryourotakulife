@@ -1,0 +1,4 @@
+/* The public server independently rejects these operations. */
+html[data-edition=public] :is(#reload,#job-summary,[data-download],[data-review],[data-performance],[data-link-broadcast],.broadcast-mapping,#refresh-programs,#profile-refresh,#episodes-refresh,#history-collect,#catalog-collect,[data-collect-setlist],.program-stats>span:nth-child(2),.episode-state>span,.work-footer button,a[data-nav][href="/library"],a[data-nav][href="/records"]){display:none!important}
+html[data-edition=public] .record-existing:has(#add-anime-episode),html[data-edition=public] .settings-block:has(#history-collect),html[data-edition=public] .settings-block:has(#catalog-collect){display:none}
+html[data-edition=public] .program-stats{grid-template-columns:1fr 1fr}

@@ -1,0 +1,1 @@
+export function createRadioBridge(){return {available:false,status:async()=>({connected:false,queueLength:0,running:0,jobs:[],history:[]}),enqueue:async()=>{throw Error('공개판에서는 다운로드를 제공하지 않습니다.');}};}

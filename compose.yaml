@@ -1,0 +1,20 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:4320:4320"
+    env_file: .env.local
+    environment:
+      HOST: 0.0.0.0
+      PORT: 4320
+    volumes:
+      - app-data:/app/data
+      - radio-cache:/app/collectors/radio/data
+      - anime-cache:/app/collectors/anime/data
+      - imas-cache:/app/collectors/imas/data
+    restart: unless-stopped
+volumes:
+  app-data:
+  radio-cache:
+  anime-cache:
+  imas-cache:

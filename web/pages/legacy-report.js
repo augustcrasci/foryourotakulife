@@ -1,0 +1,4 @@
+import { esc } from '../ui.js';
+export function legacyReport(report, { preserved = false } = {}) {
+  return `<p>${preserved ? '대응 항목' : '연결 가능'} <b>${report.linked}</b>개 · 인물/제작사 원본 <b>${report.referenceCount}</b>개 · 미연결 <b>${report.unmatched}</b>개 · 날짜 메모 ${report.memoCount}개</p>${['linked', 'reference', 'unmatched'].map(state => { const items = report.items.filter(x => x.state === state); return items.length ? `<details class="legacy-group" ${state === 'unmatched' ? 'open' : ''}><summary>${{ linked: '프로그램·작품·일정', reference: '원본 인물·제작사 관심', unmatched: '현재 연결되지 않은 좋아요' }[state]} (${items.length})</summary><ul>${items.map(x => `<li><span class="badge">${esc(x.group)}</span> <strong>${x.personId ? `<a href="/people?id=${encodeURIComponent(x.personId)}" data-nav>${esc(x.label)}</a>` : esc(x.label)}</strong><small>${esc(x.reason)}</small>${x.originalKey !== x.label ? `<code>${esc(x.originalKey)}</code>` : ''}</li>`).join('')}</ul></details>` : ''; }).join('')}`;
+}
