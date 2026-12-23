@@ -1,3 +1,4 @@
+import {welcome,prepareDownload} from './setup-dialog.js';
 import {mountQuickActions} from './quick-actions.js';
 import {updateFavoriteBadges} from './favorite-types.js';
 import { isPublic } from './public-client.js';
@@ -7,8 +8,8 @@ import { normalizePageUrl, restorePageUrl } from './navigation.js';
 import {createPageMemory} from './page-memory.js';
 
 const main = document.querySelector('#main');
-const pageNames = { '/imas/past': '지난 라이브·행사', '/people': '성우·출연진', '/imas/history': '아이마스 자료실', '/today': '오늘', '/radio': '라디오', '/anime': '애니메이션', '/imas': '아이마스', '/calendar': '통합 캘린더', '/settings': '설정과 데이터', '/records': '내 기록', '/library': '보관함', '/interests': '내 관심' };
-const modules = { '/imas/past': () => import('./pages/past-events.js'), '/people': () => import('./pages/people.js'), '/imas/history': () => import('./pages/history.js'), '/today': () => import('./pages/home.js'), '/radio': () => import('./pages/radio.js'), '/anime': () => import('./pages/anime.js'), '/imas': () => import('./pages/imas.js'), '/calendar': () => import('./pages/calendar.js'), '/settings': () => import('./pages/settings.js'), '/records': () => import('./pages/records.js'), '/library': () => import('./pages/library.js'), '/interests': () => import('./pages/interests.js') };
+const pageNames = { '/applications': '티켓·응모', '/imas/past': '지난 라이브·행사', '/people': '성우·출연진', '/imas/history': '아이마스 자료실', '/today': '오늘', '/radio': '라디오', '/anime': '애니메이션', '/imas': '아이마스', '/calendar': '통합 캘린더', '/settings': '설정과 데이터', '/records': '내 기록', '/library': '보관함', '/interests': '내 관심' };
+const modules = { '/applications': () => import('./pages/applications.js'), '/imas/past': () => import('./pages/past-events.js'), '/people': () => import('./pages/people.js'), '/imas/history': () => import('./pages/history.js'), '/today': () => import('./pages/home.js'), '/radio': () => import('./pages/radio.js'), '/anime': () => import('./pages/anime.js'), '/imas': () => import('./pages/imas.js'), '/calendar': () => import('./pages/calendar.js'), '/settings': () => import('./pages/settings.js'), '/records': () => import('./pages/records.js'), '/library': () => import('./pages/library.js'), '/interests': () => import('./pages/interests.js') };
 let lifecycle, cleanup, generation = 0, status, statusStamp, statusTimer;
 const pageMemory=createPageMemory({origin:location.origin});
 function saved(url) { return pageMemory.read(url); }
@@ -34,7 +35,7 @@ export async function render({ restore = false } = {}) {
     mountQuickActions(main,path,signal);
     rememberDisclosures(main,path);
     main.removeAttribute('aria-busy');
-    window.scrollTo(0, restore ? previous?.scroll || 0 : 0);
+    window.scrollTo(0, restore && path!=='/settings' ? previous?.scroll || 0 : 0);
     remember();
   } catch (e) {
     if (e.name === 'AbortError' || gen !== generation) return;
@@ -76,13 +77,18 @@ document.addEventListener('click', async e => {
   const review = e.target.closest('[data-review]');
   if (review && !review.closest('.library-list')) { const { openRecord } = await import('./pages/records.js'); openRecord(review.dataset.review); }
   const download = e.target.closest('[data-download]');
-  if (download) { download.disabled = true; try { const result = await api('/api/archive', { method: 'POST', body: JSON.stringify({ id: download.dataset.download }) }); toast(result.skipped ? result.message : '기존 라디오 다운로드 대기열에 추가했어요.'); download.textContent = result.skipped ? '저장됨' : '대기열에 추가됨'; refreshStatus(); } catch (error) { toast(error.message); download.disabled = false; } }
+  if (download) { download.disabled = true; try {
+    if(!await prepareDownload(download.dataset.provider==='youtube',lifecycle.signal)){download.disabled=false;return;}
+    const result = await api('/api/archive', { method: 'POST', body: JSON.stringify({ id: download.dataset.download }) }); toast(result.skipped ? result.message : '라디오 다운로드 대기열에 추가했어요.'); download.textContent = result.skipped ? '저장됨' : '대기열에 추가됨'; refreshStatus(); } catch (error) { toast(error.message); download.disabled = false; } }
   const mapping = e.target.closest('[data-link-broadcast]');
   if (mapping) { const { openProgramLink } = await import('./pages/program-links.js'); openProgramLink(mapping.dataset.linkBroadcast); }
   const performance = e.target.closest('[data-performance]');
   if (performance) { const seed = JSON.parse(performance.dataset.performance); const { createManualTarget } = await import('./pages/records.js'); createManualTarget(seed); }
 });
-document.querySelector('#reload').onclick = async () => { try { await api('/api/reindex', { method: 'POST', body: '{}' }); toast('기존 프로젝트의 저장 자료를 다시 읽습니다.'); await refreshStatus(); } catch (e) { toast(e.message); } };
+if(document.documentElement.dataset.edition==='desktop'){
+  const b=document.querySelector('#reload');
+  b.title='방송처별 자료 갱신과 상태 확인'; b.textContent='자료 갱신';b.onclick=()=>navigate('/settings?tab=refresh');
+}else document.querySelector('#reload').onclick = async () => { try { await api('/api/reindex', { method: 'POST', body: '{}' }); toast('이 앱의 저장 자료를 다시 읽습니다.'); await refreshStatus(); } catch (e) { toast(e.message); } };
 window.addEventListener('popstate', () => { document.querySelector('#detail').close(); document.querySelector('#record-dialog')?.close(); void render({ restore: true }); });
 window.addEventListener('pagehide', remember);
 window.addEventListener('program-links-saved', () => render());
@@ -98,7 +104,17 @@ async function refreshStatus() {
     el.classList.toggle('busy', status.indexing);
     const jobSummary = document.querySelector('#job-summary');
     jobSummary.textContent = status.downloads?.queueLength ? `다운로드 ${status.downloads.queueLength}건` : '';
-    if (statusStamp && stamp !== statusStamp && !status.indexing) void render();
+    const notice=status.downloads?.notice;
+    jobSummary.href='/settings?tab=jobs';
+    jobSummary.title=notice?.message||'작업 내역';
+    if(notice){
+      jobSummary.textContent='우선 저장 보류';
+      if(sessionStorage.getItem('priority-notice')!==notice.id){
+        toast(notice.message);
+        sessionStorage.setItem('priority-notice',notice.id);
+      }
+    }
+    if (statusStamp && stamp !== statusStamp && !status.indexing && location.pathname !== '/settings') void render();
     if (!statusStamp || !status.indexing) statusStamp = stamp;
   } catch { document.querySelector('#connection').textContent = '서버 연결을 확인해 주세요'; }
   statusTimer = setTimeout(refreshStatus, status?.indexing ? 1500 : status?.downloads?.queueLength || status?.refreshJobs?.some(j => j.state === 'running') ? 5000 : 30000);
@@ -107,7 +123,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) clear
 const initialUrl=restorePageUrl(location.href,saved(location.href));
 if(initialUrl.href!==location.href)history.replaceState({},'',initialUrl.pathname+initialUrl.search+initialUrl.hash);
 await refreshStatus();
-void render({ restore: true });
+void render({ restore: true }).then(()=>welcome(lifecycle.signal));
 // Optional WebMCP: uses the exact navigation action exposed by the sidebar.
 if (document.modelContext?.registerTool) {
   const toolsLifetime = new AbortController();

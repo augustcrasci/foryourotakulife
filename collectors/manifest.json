@@ -27,16 +27,12 @@
       "sha256": "51ce8e85df75d55965b0d1a4d793ac38a2f412a298c22bd6ae528be8c8cafc6e"
     },
     {
-      "path": "radio/scripts/download-path-utils.mjs",
-      "sha256": "150612b24bf206811f7611aead2992b63c6390ea97b00e11c0b370d1dbdbc5d7"
-    },
-    {
       "path": "radio/scripts/fetch-qlover-all-programs.mjs",
-      "sha256": "6019eb43520c31d5452b7e8335b963f9884adee925cfb3b82be4e218abf92a2b"
+      "sha256": "f137f581f105a531ea770305647e99d0f5fc4f4ace7bb8f6691c997db15067f8"
     },
     {
       "path": "radio/scripts/qlover-utils.mjs",
-      "sha256": "18afa4ad09977df524c124dc362a983fe1ed2d2c5007a7f46726db686c853cb2"
+      "sha256": "b8e473fd3b999fda95f096e52ee579629c376c152984d6cceb6ac5388e682d83"
     },
     {
       "path": "radio/scripts/build-qlover-calendar.mjs",
@@ -56,19 +52,19 @@
     },
     {
       "path": "radio/scripts/fetch-youtube-programs.mjs",
-      "sha256": "6cda110877e46084ba787c251c04a90bd0fa61411c14734db5e4477b17577f79"
+      "sha256": "f2a1ff571fb5958824735d34e9f661dc16fc011de31f95d05b0d15f0bf317582"
     },
     {
       "path": "radio/scripts/youtube-detail-cache.mjs",
-      "sha256": "5f81fc8fe96f0e69a9078a6ab96866a1391fad138d84dda80b97af35c0c944d7"
+      "sha256": "dc5fd1eb25e867eb3779d9437e6e279f57f280f288a00e912025e355a186b6ee"
     },
     {
       "path": "radio/scripts/youtube-utils.mjs",
-      "sha256": "39e6c0f594782ecbfa62b400f63648a33eb1f8804a9fc5c0fff5af8e64051712"
+      "sha256": "a8e8abd8c3c9b35ea35aa6be2a752456b447d30aab4ead527a1a5f6cb8832ff9"
     },
     {
       "path": "radio/scripts/fetch-fanbox-programs.mjs",
-      "sha256": "a9dc7ae65c9e4e5de9fc0fcb31927b9a149ce51e0a5394af7cd06975b95e0857"
+      "sha256": "550b509721e8ba7041920f6eb4ea6d4b9c48ea1d6b0144b4ae770dbc3974b338"
     },
     {
       "path": "radio/scripts/fanbox-utils.mjs",
@@ -76,15 +72,15 @@
     },
     {
       "path": "radio/scripts/backfill-youtube-dates.mjs",
-      "sha256": "e77e309d97348bb0e0404554fb956159800c79653a84e4c7fe022d240183a388"
+      "sha256": "39ba2a430115b5c58f6b638a559810278514e28802d2db799a751727d6f19243"
     },
     {
       "path": "radio/scripts/build-youtube-calendar.mjs",
-      "sha256": "ca4ce37d7ac8574a1347f20713b246187df8fe7aa230acc777206aadb6a771a7"
+      "sha256": "7fe1c28b2c8c3debd8bdd1e87bf3893f3354ba7bc56a50961eecb6994a132a58"
     },
     {
       "path": "radio/scripts/fetch-radiko-variants.mjs",
-      "sha256": "29d50003e4d08c2064753aa91f784f2e53c38bd74e127c5061dbd284cd182e19"
+      "sha256": "bc4e764e2812774169c090534361766cef7d1770f404546b9cf310a2bd9b6c22"
     },
     {
       "path": "radio/scripts/build-radiko-calendar.mjs",
@@ -96,15 +92,15 @@
     },
     {
       "path": "radio/scripts/fetch-audee-programs.mjs",
-      "sha256": "72b03be758a339ffb7ada2b9f9f238059f93456b8a0b79c99771e749e10c6e02"
+      "sha256": "25d8d0b54dd9330ec814d82e2d9f124d989eb678c54c6a1cef42daebfdc6f7c9"
     },
     {
       "path": "radio/scripts/audee-utils.mjs",
-      "sha256": "f2ddeacad7c039649af4125818df348aba7de97476413b19f65ae276c66f10a4"
+      "sha256": "dd0a312b26280328beb95de2624a8e33944f4422df395c8e202de113ea3f7494"
     },
     {
       "path": "radio/scripts/build-audee-calendar.mjs",
-      "sha256": "0a57402458326aa71b8f8a431f3bb9367b4d94160a74152623c74aa090c04d44"
+      "sha256": "27b7e1b82f8364b3dc1d4ad38aced08327f416dddbf714a2dfd06893c5b349d7"
     },
     {
       "path": "radio/config/fanbox-programs.json",
@@ -188,7 +184,7 @@
     },
     {
       "path": "imas/app/imasportal_year.py",
-      "sha256": "8ec715d61497cb82afdc687c021bf0dde5b994959715d339a621401688aeb684"
+      "sha256": "284165bf0c024a5ca0ad83c09b805c01eb87b249f12fdc4b4b02766d9123a62b"
     },
     {
       "path": "imas/app/refresh_all.py",
@@ -213,6 +209,70 @@
     {
       "path": "imas/app/__init__.py",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "radio/scripts/youtube-defaults.mjs",
+      "sha256": "e7409ea0bd42efc6cc148a882d27e42bea5104c89a07c2939e9daa46c6eaa369"
+    },
+    {
+      "path": "radio/scripts/archive-onsen-program.mjs",
+      "sha256": "f2c3147af09695e2412c473c26e56232a01372efd3778fffd3bbd99c35e37198"
+    },
+    {
+      "path": "radio/scripts/download-onsen-program.mjs",
+      "sha256": "75d7b0ff855a67d2b538486ba7e4dd323d53d055f6c210a694c196de2ddfaa03"
+    },
+    {
+      "path": "radio/scripts/archive-qlover-program.mjs",
+      "sha256": "873304bd00d735af6ad7e97777e8ea05f66ee2170885b7f6cab4190558df158e"
+    },
+    {
+      "path": "radio/scripts/download-qlover-program.mjs",
+      "sha256": "76e5b7b818d2e17ae9a3a8249bfbd2957fe74b1de610e5187fa62bb487ed64ff"
+    },
+    {
+      "path": "radio/scripts/archive-audee-program.mjs",
+      "sha256": "e5180328d01d1202f6bdf786a9af925f7578fda21adb7741e91e0d197d2c5adf"
+    },
+    {
+      "path": "radio/scripts/download-audee-program.mjs",
+      "sha256": "8c955718963990395ed7be719eec4a5fd9702221116ca14acbf5eaea9144ca33"
+    },
+    {
+      "path": "radio/scripts/archive-culuchera-program.mjs",
+      "sha256": "c0bd0007aec69056542ed62c95454f2521ce6442933f00c088cef2f05f0f8795"
+    },
+    {
+      "path": "radio/scripts/download-culuchera-program.mjs",
+      "sha256": "d9a759e902d816b9876a64a73af3ba70eb6595fea1396ad8654b6713a7798472"
+    },
+    {
+      "path": "radio/scripts/archive-radiko-program.mjs",
+      "sha256": "c67600a6b6b0b489618fa3bb326e56c364f41b3ae5078e2409a30127a3b5330a"
+    },
+    {
+      "path": "radio/scripts/download-radiko-program.mjs",
+      "sha256": "f6b4f6eb23f59d212735082e201c7ed9860e6cc834650660ae6b3556e790d072"
+    },
+    {
+      "path": "radio/scripts/archive-youtube-program.mjs",
+      "sha256": "e44fca65372c370cb157156cfa79d22e64a57b4144e8068d5a9da02e8edb78c0"
+    },
+    {
+      "path": "radio/scripts/download-youtube-program.mjs",
+      "sha256": "eb459825b2108a29b5981f99a4c3c2d616d01a9ef57f9095cd6f6f578ffe81cc"
+    },
+    {
+      "path": "radio/scripts/radio-priority.mjs",
+      "sha256": "d63d965ae1d2510acceb3f1db531b8969e55e2905214b36a661da8c0dc17f8dc"
+    },
+    {
+      "path": "radio/scripts/onsen-media-analysis.mjs",
+      "sha256": "293e27ee7e77184a0564b10fb516e4fcb9ab36fc9f83185dde24504a0360d5ca"
+    },
+    {
+      "path": "radio/scripts/download-path-utils.mjs",
+      "sha256": "587ddaf2b7b449f82c8c889282dc91074386a78f8d0402fab2ea81f24e4daf98"
     }
   ]
 }

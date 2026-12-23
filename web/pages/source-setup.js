@@ -1,16 +1,134 @@
-import { api, esc, toast } from '../ui.js';
-export async function mountSourceSetup(el, ctx) {
-  let status = await api('/api/source-settings', { signal: ctx.signal }); if (ctx.signal.aborted) return;
-  el.querySelector('.page-heading').insertAdjacentHTML('afterend',`<section class="settings-block"><h2>처음 시작 · 독립 실행 확인</h2><p>기존 캘린더 없이 기본 DB를 보고 내장 수집기로 갱신할 수 있습니다. 자료를 보는 데는 Node.js만 필요하며, 애니·일정 갱신에는 Python 수집 환경을 준비합니다.</p><button data-setup-check>수집 환경 확인</button> <button data-setup-install>수집 환경 설치</button><p class="muted">설치는 이 앱의 .venv에 Python 패키지·yt-dlp·수집용 Chromium을 받습니다. Python이 없는 PC는 Python을 먼저 설치해 주세요.</p><p data-setup-state role="status"></p></section>`);
-  const setupState=el.querySelector('[data-setup-state]');
-  el.querySelector('[data-setup-check]').onclick=async e=>{const b=e.currentTarget;b.disabled=true;setupState.textContent='실제 실행 환경을 확인하는 중…';try{const r=await api('/api/setup',{signal:ctx.signal});setupState.textContent=`기존 캘린더 없이 실행 ${r.standalone?'가능':'확인 필요'} · Python ${r.python?'정상':'설치 필요'} · 수집 패키지 ${r.packages?'정상':'설치 필요'} · Chromium ${r.browser?'정상':'설치 필요'} · yt-dlp ${r.ytDlp?'정상':'설치 필요'} · MAL ${r.mal==='configured'?'설정됨':'Client ID 필요'}`;}catch(err){setupState.textContent=err.message;}finally{b.disabled=false;}};
-  let setupTimer;ctx.signal.addEventListener('abort',()=>clearTimeout(setupTimer),{once:true});
-  const poll=async()=>{try{const job=await api('/api/setup/install',{signal:ctx.signal});setupState.textContent=job.message;const busy=['queued','running'].includes(job.state);el.querySelector('[data-setup-install]').disabled=busy;if(busy)setupTimer=setTimeout(poll,3000);}catch(e){if(e.name!=='AbortError')setupState.textContent=e.message;}};
-  el.querySelector('[data-setup-install]').onclick=async e=>{e.currentTarget.disabled=true;try{await api('/api/setup/install',{method:'POST',body:'{}'});await poll();}catch(err){setupState.textContent=err.message;el.querySelector('[data-setup-install]').disabled=false;}};
-  const state = key => status.fields[key]?.savedHere ? '이 앱에 저장됨' : status.fields[key]?.configured ? '기존 설정 연결됨' : '아직 설정하지 않음';
-  const form = (key, title, description, link = '') => `<article class="source-setup-card"><h3>${title}</h3><p>${description}</p>${link}<form data-source-setting="${key}" autocomplete="off"><label>${['YTDLP_PATH','PYTHON_PATH'].includes(key) ? '실행 파일 경로' : title}<input name="value" type="${['YTDLP_PATH','PYTHON_PATH'].includes(key) ? 'text' : 'password'}" autocomplete="new-password" spellcheck="false" maxlength="16000" placeholder="새 값을 입력하면 변경됩니다"></label><p class="source-setup-state" data-setting-state="${key}">${state(key)}</p><div class="inline-controls"><button type="submit">저장</button><button type="button" data-clear-setting="${key}">이 앱의 설정 지우기</button></div></form></article>`;
-  el.querySelector('.page-heading').insertAdjacentHTML('afterend', `<section class="settings-block source-setup"><h2>소스 갱신 설정</h2><p>인증 값은 이 PC에만 저장됩니다. 저장한 뒤 아래 소스 갱신 버튼을 누르면 바로 적용됩니다.</p><div class="source-setup-grid">${form('MAL_CLIENT_ID', 'MyAnimeList Client ID', '애니메이션 수집에 쓰는 Client ID입니다. 기존 애니 캘린더의 설정이 있으면 자동으로 연결합니다.', '<a href="https://myanimelist.net/apiconfig" target="_blank" rel="noopener noreferrer">MyAnimeList API 설정 열기 ↗</a>')}<article class="source-setup-card"><h3>라디오 캐시</h3><p>방송처별 갱신 버튼으로 자료를 수집하고 이 앱의 캐시에 저장합니다. 화면은 마지막 정상 DB를 먼저 보여줍니다.</p><p>캐시 위치 · ${esc(status.radioCache)}</p><p>기존 라디오의 다운로드와 보관 내역도 연결해 유지합니다.</p><p>Python 수집 환경 · ${status.pythonReady ? '준비됨' : '설치 필요 (README의 갱신 환경 안내)'}</p></article></div><details class="source-advanced"><summary>추가 수집 설정 · YouTube / QloveR / AuDee</summary><p class="muted">공개 자료 수집에 필요한 경우에만 설정하세요. 빈칸으로 저장하면 기존 값을 유지합니다. 이 앱의 설정을 지우면 기존 프로젝트나 서버 환경 설정을 다시 사용합니다.</p><div class="source-setup-grid">${form('PYTHON_PATH','Python 실행 파일','자동으로 찾지 못하면 설치된 Python 실행 파일 경로를 입력하세요.')}${form('YTDLP_PATH','yt-dlp','YouTube 메타데이터 수집용 실행 파일 경로입니다.')}${form('QLOVER_COOKIE','QloveR 쿠키','기존 인증 설정을 자동 연결하며, 필요할 때 여기서 교체할 수 있습니다.')}${form('AUDEE_COOKIE','AuDee 쿠키','기존 인증 설정을 자동 연결하며, 필요할 때 여기서 교체할 수 있습니다.')}</div></details></section>`);
-  const save = async (key, value, formEl) => { const buttons = formEl.querySelectorAll('button'); buttons.forEach(b=>b.disabled=true); try { status = await api('/api/source-settings', {method:'POST',body:JSON.stringify({[key]:value})}); formEl.reset(); el.querySelector(`[data-setting-state="${key}"]`).textContent = state(key); toast(value === null ? '이 앱에 저장한 설정을 지웠어요.' : '수집 설정을 저장했어요. 다음 갱신부터 적용됩니다.'); } catch(e) { toast(e.message); } finally { buttons.forEach(b=>b.disabled=false); } };
-  for (const f of el.querySelectorAll('[data-source-setting]')) f.addEventListener('submit', e=>{e.preventDefault(); void save(f.dataset.sourceSetting,f.elements.value.value,f);},{signal:ctx.signal});
-  for (const b of el.querySelectorAll('[data-clear-setting]')) b.addEventListener('click',()=>{void save(b.dataset.clearSetting,null,b.closest('form'));},{signal:ctx.signal});
+import {radioAccountHelp} from './radio-account-help.js';
+import {mountServiceImport} from './service-import.js';
+import { api, esc } from '../ui.js';
+
+export function mountSourceSetup(el,ctx,{desktop=false}={}) {
+  let status={fields:{}};
+  const state=key=>status.fields[key]?.savedHere?'이 앱에 저장됨':status.fields[key]?.configured?'기존 설정 사용 중':'연결 전';
+  const field=(key,title,description)=>{
+    const mal=key==='MAL_CLIENT_ID',path=key.endsWith('_PATH'),cookie=key.endsWith('_COOKIE');
+    const prompt=key==='ONSEN_COOKIE'?'_session_id=값':cookie?'이름=값':'입력해 주세요';
+    return `<article><h3>${title}</h3><p id="help-${key}">${description}</p>
+      ${mal?'<p><a href="https://myanimelist.net/apiconfig" target="_blank" rel="noopener noreferrer">MyAnimeList에서 앱 등록·Client ID 확인 ↗</a></p>':''}
+      <form class="setup-form" data-source-setting="${key}" autocomplete="off">
+      <label>${path?'실행 파일의 전체 경로':mal?'Client ID':title}<input type="${path?'text':'password'}" name="value" aria-describedby="help-${key}" spellcheck="false" autocomplete="off" maxlength="${mal?128:16000}" placeholder="${status.fields[key]?.configured?'교체할 때만 입력하세요':prompt}"></label>
+      <div class="inline-controls"><button type="submit" class="primary">${mal?'연결 확인 후 저장':'저장'}</button>
+      ${mal?'<button type="button" data-check-current>저장된 ID 확인</button>':''}
+      <button type="button" data-clear-setting="${key}">저장값 삭제</button></div>
+      <p class="setup-state" data-setting-state="${key}">${state(key)}</p><p role="status" class="setup-state"></p></form></article>`;
+  };
+  el.insertAdjacentHTML('beforeend',`
+    <section class="settings-block" data-pane="general"><h2>처음 시작</h2>
+    <p>포함된 기본 자료로 바로 시작할 수 있어요. 새 편성표가 필요할 때 원하는 방송처만 갱신하세요.</p>
+    <div class="setup-grid"><article><h3>기본 자료</h3><p>별도 캘린더와 로그인 없이 라디오·애니·아이마스 일정을 볼 수 있습니다.</p><button data-settings-open="refresh">자료 갱신하기</button></article>
+    <article><h3>애니메이션 갱신</h3><p data-mal-summary></p><button data-settings-open="accounts">MyAnimeList 연결 관리</button></article>
+    <article><h3>관심과 기록</h3><p>이 PC에서 작성한 후기와 관심은 기본 자료를 갱신해도 유지돼요.</p><button data-settings-open="backup">백업·복원 열기</button></article></div>
+    <h3>수집 환경</h3><ul class="setup-checklist" data-setup-list></ul>
+    <div class="inline-controls"><button data-setup-check>수집 환경 확인</button><button data-setup-install>수집 환경 설치</button></div>
+    <p class="muted">Windows용 설치기가 Python 패키지와 Chromium, yt-dlp를 앱 폴더에 준비합니다. Python이 없다면 ${desktop?'install.cmd를 실행하세요.':'Python을 먼저 설치하세요.'}</p><p data-setup-state role="status"></p></section>
+    <section class="settings-block" data-pane="accounts"><h2>서비스 연결</h2>
+    <p data-status-error role="status" hidden></p>
+    <p>앱 가입 없이 기본 자료를 볼 수 있어요. 관심 목록만 옮기려면 아래 <strong>내 계정에서 관심 가져오기</strong>를 이용하세요.</p>
+    <div class="setup-grid">
+    ${field('MAL_CLIENT_ID','애니 갱신 · MyAnimeList','MyAnimeList에 로그인하고 앱을 등록한 뒤 <strong>Client ID</strong>만 입력하세요. 비밀번호와 Client Secret은 필요 없어요. 연결 전에는 전체 갱신에서 애니만 건너뜁니다.')}
+    <article><h3>로그인 없이 갱신</h3>
+    <dl class="service-notes">
+    <dt>라디오</dt><dd>온센 · QloveR · AuDee · Culuchera · Radiko · YouTube 공개 편성표</dd>
+    <dt>아이마스</dt><dd>공식 일정과 imas-db 방송표</dd>
+    </dl>
+    <p>공개 자료에는 쿠키가 필요 없어요. 회원 전용 콘텐츠는 해당 사이트에서 로그인과 이용 권한을 확인하세요.</p>
+    <button data-settings-open="refresh">방송처별 상태 확인</button></article></div>
+    <p class="muted">저장한 연결 정보는 이 PC의 앱 폴더에 보관하며 관심·기록 백업에는 포함하지 않습니다.</p>
+    ${desktop?'':radioAccountHelp(field)}
+    ${desktop?'':`
+    <details class="setup-detail"><summary>고급 설정 · 실행 파일과 기존 연결</summary><p>자동으로 찾지 못하는 실행 파일만 지정하세요. 저장값을 지우면 기존 설정을 다시 사용합니다.</p><div class="setup-grid">${field('PYTHON_PATH','Python','수집에 사용할 Python 실행 파일')}${field('YTDLP_PATH','yt-dlp','YouTube 목록 수집에 사용할 실행 파일')}</div></details>`}
+    </section>`);
+  function sync(){
+    el.querySelector('[data-mal-summary]').textContent=status.fields.MAL_CLIENT_ID.configured?'Client ID가 설정돼 있어요. 서비스 연결에서 유효성을 확인할 수 있습니다.':'Client ID를 연결하면 새 분기 자료도 받을 수 있어요.';
+    for(const f of el.querySelectorAll('[data-source-setting]')){
+      const key=f.dataset.sourceSetting;
+      f.querySelector('[data-setting-state]').textContent=state(key);
+      f.querySelector('[data-clear-setting]').disabled=!status.fields[key].savedHere;
+      if(f.querySelector('[data-check-current]'))f.querySelector('[data-check-current]').disabled=!status.fields[key].configured;
+    }
+    const anime=el.querySelector('[data-refresh="anime"]');
+    if(anime){anime.dataset.needsId=String(!status.fields.MAL_CLIENT_ID.configured);anime.textContent=anime.dataset.needsId==='true'?'Client ID 연결하기':'이 소스 갱신';}
+  }
+  // Mount the panels synchronously. Slow or unavailable credentials must not block navigation.
+  const alert=el.querySelector('[data-status-error]');
+  async function loadStatus(){
+    alert.hidden=true;
+    el.querySelector('[data-mal-summary]').textContent='연결 상태 확인 중…';
+    for(const form of el.querySelectorAll('[data-source-setting]')){
+      form.querySelector('[data-setting-state]').textContent='확인 중…';
+      form.querySelectorAll('button').forEach(b=>b.disabled=true);
+    }
+    try{
+      const response=await api('/api/source-settings',{signal:ctx.signal});
+      if(ctx.signal.aborted)return;
+      status=response;
+      for(const form of el.querySelectorAll('[data-source-setting]')){
+        const field=status.fields[form.dataset.sourceSetting];
+        if(field?.configured)form.elements.value.placeholder='교체할 때만 입력하세요';
+        form.querySelector('button[type=submit]').disabled=false;
+      }
+      sync();
+    }catch(error){
+      if(ctx.signal.aborted)return;
+      alert.hidden=false;alert.textContent='연결 정보를 읽지 못했어요. ';
+      const retry=document.createElement('button');retry.textContent='다시 확인';retry.onclick=loadStatus;alert.append(retry);
+      el.querySelector('[data-mal-summary]').textContent='서비스 연결에서 다시 확인하세요.';
+      el.querySelectorAll('[data-setting-state]').forEach(s=>s.textContent='확인 필요');
+    }
+  }
+  document.addEventListener('source-settings-changed',loadStatus,{signal:ctx.signal});
+  void loadStatus();
+  mountServiceImport(el,ctx);
+  for(const form of el.querySelectorAll('[data-source-setting]')){
+    const key=form.dataset.sourceSetting,result=form.querySelector('[role=status]');
+    async function submit(action){
+      if(form.dataset.busy||!status.fields[key])return;
+      const value=form.elements.value.value.trim();
+      if(action==='save'&&!value){result.textContent='새 값을 입력해 주세요.';return;}
+      if(action==='save'&&key.endsWith('_COOKIE')&&(!value.includes('=')||/^cookie:/i.test(value))){result.textContent='이름=값 형태로 쿠키 값만 입력하세요.';return;}
+      form.dataset.busy='1';form.querySelectorAll('button').forEach(b=>b.disabled=true);
+      result.textContent='확인 중…';delete result.dataset.ok;
+      try{
+        if(key==='MAL_CLIENT_ID'&&action!=='clear'){
+          const check=await api('/api/source-settings/check',{method:'POST',body:JSON.stringify(action==='check'?{}:{value}),signal:ctx.signal});
+          result.dataset.ok=String(check.ok);result.textContent=check.message;
+          if(!check.ok||action==='check')return;
+        }
+        status=await api('/api/source-settings',{method:'POST',body:JSON.stringify({[key]:action==='clear'?null:value}),signal:ctx.signal});
+        form.reset();result.dataset.ok='true';result.textContent=action==='clear'?'앱에 저장한 값을 삭제했어요.':key==='MAL_CLIENT_ID'?'연결을 확인하고 저장했어요. 애니메이션 갱신을 사용할 수 있습니다.':key.endsWith('_COOKIE')?'이 PC에 저장했어요. 다음 다운로드에서 사용합니다.':'저장했어요. 다음 갱신부터 적용됩니다.';
+      }catch(e){if(!ctx.signal.aborted){result.dataset.ok='false';result.textContent=e.message;}}
+      finally{delete form.dataset.busy;form.querySelectorAll('button').forEach(b=>b.disabled=false);sync();}
+    }
+    form.onsubmit=e=>{e.preventDefault();void submit('save');};
+    form.querySelector('[data-clear-setting]').onclick=()=>submit('clear');
+    const check=form.querySelector('[data-check-current]');if(check)check.onclick=()=>submit('check');
+  }
+  const check=el.querySelector('[data-setup-check]'),install=el.querySelector('[data-setup-install]'),out=el.querySelector('[data-setup-state]');
+  async function inspect(){
+    check.disabled=true;out.textContent='설치 상태를 확인하고 있어요…';
+    try{const r=await api('/api/setup',{signal:ctx.signal});
+      el.querySelector('[data-setup-list]').innerHTML=[['내장 수집기',r.standalone],['Python',r.python],['수집 패키지',r.packages],['Chromium',r.browser],['yt-dlp',r.ytDlp]].map(([name,ok])=>`<li class="${ok?'ready':'missing'}">${esc(name)} · ${ok?'준비됨':'확인 필요'}</li>`).join('');
+      out.textContent=r.packages&&r.browser&&r.ytDlp?'수집 환경이 준비됐어요.':'부족한 항목이 있으면 수집 환경 설치를 실행해 주세요.';
+    }catch(e){out.textContent=e.message;}finally{check.disabled=false;}
+  }
+  check.onclick=inspect;
+  el.addEventListener('settings-pane',e=>{
+    if(e.detail==='general'&&!check.disabled&&!install.disabled&&!out.textContent)void inspect();
+  },{signal:ctx.signal});
+  let timer;ctx.signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
+  async function poll(start=false){
+    try{const job=await api('/api/setup/install',{...(start?{method:'POST',body:'{}'}:{}),signal:ctx.signal});
+      const busy=['queued','running'].includes(job.state);install.disabled=busy;
+      if(busy){out.textContent=job.message;timer=setTimeout(()=>poll(),2500);}
+      else if(start||timer){out.textContent=job.message;if(job.state==='done')await inspect();}
+      else if(!ctx.signal.aborted&&!check.disabled&&el.querySelector('#panel-general:not([hidden])')&&!out.textContent)void inspect();
+    }catch(e){out.textContent=e.message;install.disabled=false;}
+  }
+  install.onclick=()=>{install.disabled=true;void poll(true);};
+  void poll();
 }

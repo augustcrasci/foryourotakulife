@@ -42,7 +42,7 @@ export async function loadYoutubeDetailCache({ cachePath, outputDir, files = [] 
 }
 
 export function needsYoutubeDetail(item, record, {
-  now = Date.now(), recent = false, maxAgeMs = 7 * 86400000, force = false,
+  now = Date.now(), recent = false, maxAgeMs = 90 * 86400000, force = false,
 } = {}) {
   if (force) return true;
   if (record?.retryAfter > now) return false;
@@ -61,13 +61,16 @@ export function needsYoutubeDetail(item, record, {
 export async function fetchYoutubeDetailsCached(items, cache, {
   fetchDetails, recentIds = new Set(), now = Date.now(),
   force = /^(1|true)$/i.test(process.env.YOUTUBE_FORCE_DETAIL_REFRESH || ''),
+  budget = { remaining: Infinity },
   onProgress = () => {},
 } = {}) {
   const unique = [...new Map(items.filter((item) => item?.id).map((item) => [item.id, item])).values()];
-  const targets = unique.filter((item) => needsYoutubeDetail(item, cache.entries[item.id], {
+  const pending = unique.filter((item) => needsYoutubeDetail(item, cache.entries[item.id], {
     now, recent: recentIds.has(item.id), force,
-  }));
-  onProgress('YouTube 상세 조회 ' + targets.length + '개 / 캐시 재사용 ' + (unique.length - targets.length) + '개');
+  })).sort((a,b) => Number(recentIds.has(b.id)) - Number(recentIds.has(a.id)));
+  const targets = pending.slice(0, Math.max(0, budget.remaining));
+  budget.remaining -= targets.length;
+  onProgress('YouTube 상세 조회 ' + targets.length + '개 / 캐시 재사용 ' + (unique.length - pending.length) + '개 / 다음 갱신으로 이월 ' + (pending.length - targets.length) + '개');
   for (let index = 0; index < targets.length; index += 25) {
     const batch = targets.slice(index, index + 25);
     let fetched = [];

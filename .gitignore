@@ -18,3 +18,13 @@ __pycache__/
 **/private/
 **/downloads/
 **/backups/
+
+**/.env
+**/.env.*
+!/.env.example
+**/config/local.json
+**/source-settings.json
+**/radio-priorities.json
+**/viewer_user_data.json
+**/cookies.txt
+**/cookies.json

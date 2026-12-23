@@ -5,6 +5,7 @@ import { writeJsonFileAtomic } from './safe-file-utils.mjs';
 import { sanitizeFilename } from './onsen-utils.mjs';
 import {
   getYoutubeProgramFolderName,
+  YOUTUBE_CHANNELS,
   parseYoutubeUploadDate,
 } from './youtube-utils.mjs';
 import {
@@ -89,6 +90,7 @@ function decorateContents(program, downloadInfo) {
         deliveryDateText: content.deliveryDateText || null,
         displayDate: content.displayDate || null,
         uploadDate: content.uploadDate || null,
+        durationSeconds: content.durationSeconds ?? null,
         mediaType: 1,
         posterImageUrl: content.thumbnailUrl || null,
         streamingUrl: content.webpageUrl || content.detailPath || null,
@@ -238,6 +240,8 @@ async function main() {
 
   for (const file of files) {
     const program = JSON.parse(await readFile(path.join(inputDir, file), 'utf8'));
+    // Keep cached files for archived episodes, but no longer list removed channels.
+    if(process.env.OTAKU_CHANNEL_LIST && !YOUTUBE_CHANNELS.some(c=>c.slug===program.channelSlug))continue;
     entries.push(await buildProgramEntry(program));
   }
 

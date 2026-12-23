@@ -63,46 +63,21 @@ async function readDownloadedNames(program) {
 function decorateContents(program, downloadInfo) {
   return (program.contents || [])
     .map((content) => {
-      const preferFreePartOnly = Boolean(
-        !content.premium
-        && (content.freePart || Number(content.freePartDurationSeconds || 0) > 0)
-      );
+      const targetId = Number(content.videoDeliveryTargetId || 0);
+      const premium = targetId ? targetId !== 2 : Boolean(content.premium);
       const stem = buildEpisodeStem(program, content, 'full');
       const freePartStem = buildEpisodeStem(program, content, 'free-part');
       const legacyStem = buildLegacyEpisodeStem(content);
-      const staleFileName = preferFreePartOnly
-        ? pickExistingName(
-          downloadInfo.mediaNames,
-          [
-            buildEpisodeFileName(stem, content),
-            buildEpisodeFileName(legacyStem, content),
-          ],
-        )
-        : null;
-      const fileName = pickExistingName(
-        downloadInfo.mediaNames,
-        preferFreePartOnly
-          ? [buildEpisodeFileName(freePartStem, content)]
-          : [
-            buildEpisodeFileName(stem, content),
-            buildEpisodeFileName(freePartStem, content),
-            buildEpisodeFileName(legacyStem, content),
-          ],
-      );
+      const fileName = pickExistingName(downloadInfo.mediaNames, [
+        buildEpisodeFileName(stem, content),
+        buildEpisodeFileName(freePartStem, content),
+        buildEpisodeFileName(legacyStem, content),
+      ]);
       const downloaded = Boolean(fileName);
       const downloadedAsFreePart = Boolean(fileName && fileName.includes('free-part'));
-      const metadataFileName = pickExistingName(
-        downloadInfo.metadataNames,
-        preferFreePartOnly
-          ? [`${freePartStem}.json`]
-          : [`${stem}.json`, `${freePartStem}.json`, `${legacyStem}.json`],
-      );
-      const noteFileName = pickExistingName(
-        downloadInfo.metadataNames,
-        preferFreePartOnly
-          ? [`${freePartStem}.txt`]
-          : [`${stem}.txt`, `${freePartStem}.txt`, `${legacyStem}.txt`],
-      );
+      const selectedStem = downloadedAsFreePart ? freePartStem : fileName === buildEpisodeFileName(legacyStem, content) ? legacyStem : stem;
+      const metadataFileName = pickExistingName(downloadInfo.metadataNames, [selectedStem + '.json']);
+      const noteFileName = pickExistingName(downloadInfo.metadataNames, [selectedStem + '.txt']);
 
       return {
         id: content.contentCode || content.id,
@@ -110,8 +85,8 @@ function decorateContents(program, downloadInfo) {
         fanclubSiteId: content.fanclubSiteId || program.siteId || null,
         title: normalizeText(content.title || '제목 없음'),
         latest: false,
-        premium: Boolean(content.premium),
-        free: Boolean(content.free || downloadedAsFreePart),
+        premium,
+        free: Boolean((targetId ? targetId === 2 : content.free) || content.freePart || downloadedAsFreePart),
         freePart: Boolean(content.freePart || Number(content.freePartDurationSeconds || 0) > 0 || downloadedAsFreePart),
         freePartDurationSeconds: Number(content.freePartDurationSeconds || 0) || null,
         deliveryDateText: normalizeText(content.deliveryDateText || content.displayDate || content.uploadDate || ''),
@@ -122,8 +97,9 @@ function decorateContents(program, downloadInfo) {
         durationSeconds: Number(content.durationSeconds || 0) || null,
         downloadable: Boolean(content.downloadable ?? [1, 2].includes(Number(content.mediaType ?? 0))),
         downloaded,
-        staleDownloaded: Boolean(staleFileName),
-        staleFileName: staleFileName || null,
+        staleDownloaded: false,
+        staleFileName: null,
+        downloadedAsFreePart,
         fileName: downloaded ? fileName : null,
         relativePath: downloaded ? buildMediaRelativePath(downloadInfo, fileName) : null,
         metadataFileName,

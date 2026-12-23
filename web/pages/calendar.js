@@ -1,7 +1,8 @@
 import { calendarCards, calendarCardLabel } from '../calendar-cards.js';
 import { domainFavoriteControl, scheduleFavoriteControls, matchesFavoriteScope, favoriteScopeChange } from '../favorite-scopes.js';
 import { esc, dateLabel, addDays, monday, eventCard, favoriteToggle, updateParams, brandClass, sourceClass, kinds } from '../ui.js';
-import { readAllPages, onCalendarDay } from '../calendar-data.js';
+import { readAllPages, onCalendarDay, isLongSchedule } from '../calendar-data.js';
+export { isLongSchedule } from '../calendar-data.js';
 
 export function calendarDays(items, start, end) {
   const days = [];
@@ -9,9 +10,6 @@ export function calendarDays(items, start, end) {
   return days;
 }
 
-export function isLongSchedule(item) {
-  return item.source === 'imas' && item.endDate && (Date.parse(item.endDate) - Date.parse(item.eventDate || item.date)) / 86400000 >= 6;
-}
 export function calendarPriority(item) { return item.source === 'imas' ? ({ birthday: 0, event: 1 }[item.kind] ?? 2) : item.source === 'anime' ? 4 : item.source === 'imasdb' ? 5 : 3; }
 export async function mount(el, ctx) {
   const p = ctx.params, today = ctx.status?.today || new Date().toLocaleDateString('en-CA');

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko" data-edition="desktop">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#14213b">
+  <meta name="description" content="라디오, 애니메이션, 아이마스 일정을 함께 보는 나의 로컬 취미 생활 도우미">
+  <title>취미의 시간 · 오타쿠 생활 도우미</title>
+  <script src="/assets/theme.js"></script>
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/native-views.css">
+  <link rel="stylesheet" href="/assets/theme.css">
+  <link rel="stylesheet" href="/assets/calendars.css">
+  <link rel="stylesheet" href="/assets/readability.css">
+  <link rel="stylesheet" href="/assets/settings.css">
+  <script type="module" src="/assets/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">본문으로 건너뛰기</a>
+  <aside class="sidebar">
+    <a class="brand" href="/today" data-nav><span class="brand-mark">趣</span><span>취미의 시간<small>나의 콘텐츠 데스크</small></span></a>
+    <div class="nav-label">MY DAILY PICKS</div>
+    <nav aria-label="주 메뉴">
+      <a href="/today" data-nav><span aria-hidden="true">◷</span>오늘</a>
+      <a href="/calendar" data-nav><span aria-hidden="true">▦</span>통합 캘린더</a>
+      <a href="/records" data-nav><span aria-hidden="true">✎</span>내 기록</a>
+      <a href="/applications" data-nav><span aria-hidden="true">▤</span>티켓·응모</a>
+      <a href="/radio" data-nav><span aria-hidden="true">◉</span>라디오</a>
+      <a href="/anime" data-nav><span aria-hidden="true"><svg viewBox="0 0 24 24" class="nav-icon"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4M8 22h8"/></svg></span>애니메이션</a>
+      <a href="/imas" data-nav><span aria-hidden="true">@</span>아이마스</a>
+      <a href="/people" data-nav><span aria-hidden="true"><svg viewBox="0 0 24 24" class="nav-icon"><circle cx="12" cy="7" r="4"/><path d="M4 22v-3a8 8 0 0 1 16 0v3"/></svg></span>성우·출연진</a>
+      <a href="/library" data-nav><span aria-hidden="true">▣</span>보관함</a>
+      <a href="/interests" data-nav><span aria-hidden="true">☆</span>내 관심</a>
+    </nav>
+    <div class="sidebar-bottom"><a href="/settings" data-nav>설정과 데이터</a><span class="local-label">이 PC에 저장되는 나만의 공간</span></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar"><span id="breadcrumb">오늘</span><div><a id="job-summary" href="/settings" data-nav></a><span id="connection" role="status">자료 확인 중</span><label class="theme-control">화면 테마<select data-theme-select aria-label="전체 화면 테마"><option value="system">기기 설정</option><option value="light">라이트</option><option value="dark">다크</option></select></label><button id="reload" class="quiet" title="이 앱에 저장한 자료를 다시 읽습니다">저장 자료 다시 읽기</button></div></header>
+    <main id="main" tabindex="-1"><div class="loading">저장된 자료를 불러오고 있어요…</div></main>
+    <footer>시간은 한국·일본 기준 (UTC+9) <span>편성표와 실제 공개 회차는 구분해 표시합니다.</span></footer>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="detail"><div id="detail-content"></div></dialog>
+</body>
+</html>

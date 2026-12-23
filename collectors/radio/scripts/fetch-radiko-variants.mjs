@@ -5,7 +5,7 @@ import { writeJsonFileAtomic } from './safe-file-utils.mjs';
 
 const rootDir = path.resolve(import.meta.dirname, '..');
 const sourceMapPath = path.join(rootDir, 'config', 'radiko-source-map.json');
-const radikoOnlyConfigPath = path.join(rootDir, 'config', 'radiko-only-programs.json');
+const radikoOnlyConfigPath = process.env.OTAKU_CHANNEL_LIST || path.join(rootDir, 'config', 'radiko-only-programs.json');
 const variantsOutputPath = path.join(rootDir, 'data', 'radiko_variants.json');
 const matchIndexOutputPath = path.join(rootDir, 'data', 'radiko_match_index.json');
 const radikoProgramDirPath = path.join(rootDir, 'data', 'radiko', 'programs');
@@ -582,7 +582,9 @@ async function writeRadikoOnlyProgramFiles(programs, resultMap) {
 
 async function main() {
   const rawConfig = await readJsonIfExists(sourceMapPath);
-  const rawRadikoOnlyConfig = await readJsonIfExists(radikoOnlyConfigPath);
+  const rawRadikoOnlyConfig = process.env.OTAKU_CHANNEL_LIST
+    ? JSON.parse(await readFile(radikoOnlyConfigPath,'utf8'))
+    : await readJsonIfExists(radikoOnlyConfigPath);
   const config = createConfigFromSourceMap(rawConfig);
   const radikoOnlyItems = loadRadikoOnlyItems(rawRadikoOnlyConfig);
   const programEntries = await loadProgramEntries();

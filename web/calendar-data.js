@@ -32,6 +32,9 @@ export function calendarRange(anchor, view) {
   return { first, last, start, end, previous: view === 'week' ? addDays(start, -7) : addDays(first, -1), next: view === 'week' ? addDays(start, 7) : addDays(last, 1) };
 }
 export function onCalendarDay(item, day) { return item.date <= day && (item.endDate || item.date) >= day; }
+export function isLongSchedule(item) {
+  return item.source === 'imas' && !!item.endDate && (Date.parse(item.endDate) - Date.parse(item.eventDate || item.date)) / 86400000 >= 6;
+}
 export function imasCategory(item) { return ({ birthday: 'birthday', deadline: 'ticket', scheduled: 'broadcast', broadcast: 'broadcast', event: 'live' })[item.kind] || 'goods'; }
 export function imasBrand(item) {
   const raw = String(item.brand || '');

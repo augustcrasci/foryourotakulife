@@ -36,7 +36,7 @@ test('배포 서버는 다운로드·수집·개인 조회·모든 변경을 직
   const base='http://127.0.0.1:'+app.server.address().port;
   try {
     assert.equal(app.index(true),false);assert.equal(app.indexing.running,false);
-    for(const method of ['GET','POST'])for(const endpoint of ['/api/archive','/api/refresh','/api/history/collect','/api/reindex','/api/export','/api/records','/api/legacy-radio','/api/jobs','/api/import']) {
+    for(const method of ['GET','POST'])for(const endpoint of ['/api/radio/connect','/api/archive','/api/refresh','/api/history/collect','/api/reindex','/api/export','/api/records','/api/legacy-radio','/api/jobs','/api/import']) {
       const r=await fetch(base+endpoint,{method,headers:{Origin:base,'Content-Type':'application/json'},...(method==='POST'?{body:'{}'}:{})});assert.equal(r.status,403,method+' '+endpoint);
     }
     assert.equal((await fetch(base+'/api/favorites',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:'{}'})).status,403);

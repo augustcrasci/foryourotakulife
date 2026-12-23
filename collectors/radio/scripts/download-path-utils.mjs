@@ -3,6 +3,7 @@ import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 
 function resolveConfiguredDownloadRoot() {
+  if(process.env.OTAKU_DESKTOP_OUTPUT)return path.resolve(process.env.OTAKU_DESKTOP_OUTPUT);
   const envPath = path.join(process.cwd(), '.env');
   let parentDir = String(process.env.RADIO_DOWNLOAD_PARENT_DIR || '').trim();
   if (!parentDir) {

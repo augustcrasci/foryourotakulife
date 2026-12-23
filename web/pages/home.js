@@ -1,6 +1,7 @@
 import { domainFavoriteControl, scheduleFavoriteControls, matchesFavoriteScope, favoriteScopeChange, onlyFavorites } from '../favorite-scopes.js';
-import { api, esc, dateLabel, addDays, monday, sourceNames, kinds, eventCard, empty, favoriteToggle, updateParams, sourceClass } from '../ui.js';
+import { esc, dateLabel, addDays, monday, sourceNames, kinds, eventCard, empty, favoriteToggle, updateParams, sourceClass } from '../ui.js';
 import { readAllPages } from '../calendar-data.js';
+import { mountHomeLayout } from '../home-layout.js';
 
 export function homeDestination(domain, date, filters) {
   const day = ['SUN','MON','TUE','WED','THU','FRI','SAT'][new Date(date + 'T00:00:00Z').getUTCDay()];
@@ -23,19 +24,16 @@ function categoriesFor(group) {
 
 export async function mount(el, ctx) {
   const date = ctx.params.get('date') || ctx.status?.today || new Date().toLocaleDateString('en-CA'), only = ctx.params.get('favorites') === '1';
-  const data = await api(`/api/home?date=${date}&favorites=${only ? 1 : 0}`, { signal: ctx.signal });
-  if (ctx.signal.aborted) return;
-  // Home's summary API only includes eight items. Read complete categories from
-  // existing paginated endpoints so a source beyond those eight is not hidden.
+  // Read complete categories directly from paginated /api/events endpoints
+  // so sources beyond the /api/home 8-item summary are never hidden or double-fetched.
   const favorites = '0';
-  data.fallback = false;
   const [daily, deadlines] = await Promise.all([
     Promise.all(['radio', 'anime', 'imas'].map(domain => readAllPages('/api/events?' + new URLSearchParams({ start: date, end: date, domain, favorites }), ctx.signal))).then(groups => groups.flat()),
     readAllPages('/api/events?' + new URLSearchParams({ start: addDays(date, 1), end: addDays(date, 7), domain: 'imas', kind: 'deadline', favorites }), ctx.signal)
   ]);
   if (ctx.signal.aborted) return;
   const pool = [...daily, ...deadlines].filter(x => matchesFavoriteScope(x, ctx.params)).filter(x => !(date === ctx.status?.today && x.kind === 'deadline' && x.time && Date.parse(`${x.date}T${x.time}:00+09:00`) < Date.now()));
-  data.groups = data.groups.map(g => { const items = pool.filter(x => g.domain === 'radio' ? !['anime', 'imas', 'imasdb'].includes(x.source) : x.source === g.domain); return { ...g, items, total: items.length }; });
+  const data = { date, fallback: false, groups: ['radio', 'anime', 'imas'].map(domain => { const items = pool.filter(x => domain === 'radio' ? !['anime', 'imas', 'imasdb'].includes(x.source) : x.source === domain); return { domain, items, total: items.length }; }) };
   let foldState = {}; try { const saved = JSON.parse(localStorage.getItem('otaku-home-category-folds-v2') || '{}'); if (saved && typeof saved === 'object' && !Array.isArray(saved)) foldState = saved; } catch {}
   const more = domain => homeDestination(domain, date, ctx.params);
   const total = data.groups.reduce((n, g) => n + g.total, 0), labels = { radio: '오늘의 라디오', anime: '오늘의 애니메이션', imas: '아이마스 일정' }, subtitles = { radio: '공개 회차 · 편성·요일 참고 (공개 여부 별도 확인)', anime: '일본 최속 방영 기준', imas: '오늘의 일정 · 앞으로 7일의 티켓 마감' };
@@ -47,4 +45,5 @@ export async function mount(el, ctx) {
   for (const section of el.querySelectorAll('[data-home-subcategory]')) section.addEventListener('toggle', () => { foldState[section.dataset.homeSubcategory] = section.open; try { localStorage.setItem('otaku-home-category-folds-v2', JSON.stringify(foldState)); } catch {} }, { signal: ctx.signal });
   el.addEventListener('click', e => { const button = e.target.closest('[data-home-more]'); if (!button) return; const section = button.closest('[data-home-subcategory]'); section.querySelectorAll('[data-home-extra]').forEach(entry => { entry.hidden = false; }); button.hidden = true; }, { signal: ctx.signal });
   el.addEventListener('change', e => { const input = e.target; if (!input.name) return; ctx.navigate(updateParams(input.name.startsWith('favorites') ? favoriteScopeChange(input) : { date: input.value }), { replace: true }); }, { signal: ctx.signal });
+  mountHomeLayout(el, ctx.signal);
 }

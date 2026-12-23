@@ -229,14 +229,18 @@ async function main() {
           ? '저장된 쿠키로 제한 게시물 본문을 읽지 못했습니다.'
           : 'FANBOX_COOKIE 또는 FANBOX 쿠키가 들어 있는 cookies.txt가 필요합니다.';
         console.warn(`[warning] ${creatorId}: ${authHint} 기존 캐시를 유지합니다.`);
+        console.log(JSON.stringify({ warning: 'fanbox-unavailable' }));
       }
     } catch (error) {
       console.warn(`[warning] ${creatorId}: ${error instanceof Error ? error.message : String(error)} 기존 캐시를 유지합니다.`);
+      console.log(JSON.stringify({ warning: 'fanbox-unavailable' }));
     }
 
     const records = mergeRecords(cachedRecords, fetchedRecords);
     if (!records.length) {
-      throw new Error(`${creatorId}: 사용할 수 있는 FANBOX YouTube 링크가 없습니다.`);
+      console.warn(`${creatorId}: 사용할 수 있는 FANBOX YouTube 링크가 없습니다. 이 연결만 건너뜁니다.`);
+      console.log(JSON.stringify({ warning: 'fanbox-unavailable' }));
+      continue;
     }
     if (fetchedRecords.length) {
       updatedCreators[creatorId] = {

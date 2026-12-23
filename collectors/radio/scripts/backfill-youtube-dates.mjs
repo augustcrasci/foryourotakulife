@@ -78,6 +78,7 @@ async function main() {
 
   const lookup = buildProgramLookup(entries);
   const detailCache = await loadYoutubeDetailCache();
+  const budget = { remaining: 40 };
   let scannedPrograms = 0;
   let changedPrograms = 0;
   let missingBeforeTotal = 0;
@@ -104,7 +105,7 @@ async function main() {
     for (const itemChunk of chunkArray(missingItems, 25)) {
       const detailItems = await fetchYoutubeDetailsCached(itemChunk.map((item) => ({
         id: item.id || item.contentCode, webpage_url: item.detailPath,
-      })), detailCache, { fetchDetails: fetchYoutubeEntriesByUrls, onProgress: console.log });
+      })), detailCache, { fetchDetails: fetchYoutubeEntriesByUrls, budget, onProgress: console.log });
       for (const detailItem of detailItems) {
         detailsById.set(detailItem.id, detailItem);
       }

@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "createdAt": "2026-09-13T04:32:14.077Z",
+  "createdAt": "2026-12-23T04:51:03.240Z",
   "files": [
     {
       "name": "index.sqlite.gz",
-      "sha256": "2952018a5a0886889ac02fd87d9283878f764753bb590e9e5c0c1f7311a236e3",
-      "bytes": 10786393
+      "sha256": "336cfdefcde1fb37d2dfa32ac7dee5421c2d823635e5dfdf9b305f73d538ed92",
+      "bytes": 11498858
     },
     {
       "name": "history.sqlite.gz",
@@ -14,8 +14,8 @@
     },
     {
       "name": "anime_schedule.json.gz",
-      "sha256": "5ed0478a01d88848200ad07f173d81ed782b4da6b0687a23920c0dfb086f83e4",
-      "bytes": 5480111
+      "sha256": "10d4932bfe5f3d03ddcfd4be9e64a72b8f506139128d65b633d69955f9194c80",
+      "bytes": 5552915
     }
   ]
 }

@@ -104,6 +104,7 @@ function matchSeriesRule(rule, item) {
 }
 
 function classifyYoutubeSeries(item, channel, rulesConfig, overridesConfig) {
+  if (channel.slug === 'youtube-imas-official') return { programTitle: channel.title, contentKind: null };
   const byVideoId = overridesConfig?.byVideoId || {};
   const override = byVideoId[item.id] || null;
   if (override?.programTitle) {
@@ -150,12 +151,13 @@ function inferYoutubePremium(item) {
 }
 
 function shouldSkipYoutubeItem(channel, item) {
+  if (channel?.slug === 'youtube-imas-official' && ['is_live','is_upcoming','post_live'].includes(item.live_status)) return true;
   if (channel?.slug !== 'youtube-agqr') {
     return false;
   }
 
   const title = String(item?.title || '');
-  const hasJapanese = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}??]/u.test(title);
+  const hasJapanese = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々]/u.test(title);
   const hasArabic = /\p{Script=Arabic}/u.test(title);
   const hasDevanagari = /\p{Script=Devanagari}/u.test(title);
   return !hasJapanese && (hasArabic || hasDevanagari);
@@ -365,20 +367,20 @@ function buildProgram(channel, title, contents) {
     channelTitle: channel.title,
     channelUrl: channel.url,
     title,
-    description: latestContent?.description || channel.title,
+    description: channel.slug === 'youtube-imas-official' ? '아이마스 공식 채널 · 일반 영상과 지난 생방송을 모았습니다. 출연진은 영상마다 다릅니다.' : latestContent?.description || channel.title,
     imageUrl: latestContent?.thumbnailUrl || null,
     officialUrl: channel.url,
     premiumEnabled: contents.some((content) => content.premium),
-    bonusEnabled: contents.some((content) => /(after\\s*talk|おまけ|bonus)/iu.test(content.title || '')),
+    bonusEnabled: contents.some((content) => /(after\s*talk|おまけ|bonus)/iu.test(content.title || '')),
     isFavorited: false,
     deliveryInterval: latestContent?.displayDate || '',
     deliveryDayOfWeek: [],
     sponsorName: channel.title,
-    performers: dedupeYoutubePeople([
+    performers: channel.slug === 'youtube-imas-official' ? [] : dedupeYoutubePeople([
       ...inferYoutubePerformers(title),
       ...contents.flatMap((content) => content.performers || []),
     ]),
-    guests: dedupeYoutubePeople(contents.flatMap((content) => content.guests || [])),
+    guests: channel.slug === 'youtube-imas-official' ? [] : dedupeYoutubePeople(contents.flatMap((content) => content.guests || [])),
     currentEpisode: latestContent ? {
       title: latestContent.title,
       deliveryDate: latestContent.displayDate,
@@ -421,6 +423,8 @@ async function main() {
   const processedChannelSlugs = new Set(activeChannels.map((channel) => channel.slug));
 
   for (const channel of activeChannels) {
+    const requestedBudget = Number(process.env.YOUTUBE_DETAIL_BUDGET || 60);
+    const budget = { remaining: Number.isFinite(requestedBudget) ? Math.max(0, Math.floor(requestedBudget)) : 60 };
     const channelLimit = getChannelPlaylistLimit(channel);
     const detailLimit = getChannelDetailLimit(channel, channelLimit);
     const channelTabUrls = getYoutubeChannelTabUrls(channel);
@@ -436,8 +440,9 @@ async function main() {
       for (const item of tabItems.slice(0, 8)) recentIds.add(item.id);
     }
     const items = dedupeYoutubeEntries(flatItems);
+    if (!items.length) throw new Error('YouTube 채널 목록을 가져오지 못했습니다. 기존 자료를 유지합니다.');
     await fetchYoutubeDetailsCached(dedupeYoutubeEntries(detailCandidates), detailCache, {
-      fetchDetails: fetchYoutubeEntriesByUrls, recentIds, onProgress: console.log,
+      fetchDetails: fetchYoutubeEntriesByUrls, recentIds, budget, onProgress: console.log,
     });
     const detailMap = new Map(items
       .filter((item) => detailCache.entries[item.id]?.entry)
@@ -464,7 +469,7 @@ async function main() {
       console.log(`Backfilling YouTube upload dates for ${missingDateItems.length} videos in ${channel.slug}...`);
       for (const itemChunk of chunkArray(missingDateItems, 25)) {
         const extraDetails = await fetchYoutubeDetailsCached(itemChunk, detailCache, {
-          fetchDetails: fetchYoutubeEntriesByUrls, onProgress: console.log,
+          fetchDetails: fetchYoutubeEntriesByUrls, budget, onProgress: console.log,
         });
         for (const extraDetail of extraDetails) {
           const current = detailMap.get(extraDetail.id) || {};

@@ -15,7 +15,8 @@ function Find-Node {
     foreach ($candidate in $candidates) {
         if ($candidate -and (Test-Path -LiteralPath $candidate)) {
             $version = & $candidate -p 'process.versions.node' 2>$null
-            if ($LASTEXITCODE -eq 0 -and [version]$version -ge [version]'22.13.0') { return $candidate }
+            $baseVersion = ($version -split '-')[0]
+            if ($LASTEXITCODE -eq 0 -and $baseVersion -match '^\d+\.\d+\.\d+$' -and [version]$baseVersion -ge [version]'22.13.0') { return $candidate }
         }
     }
     return $null
@@ -40,6 +41,7 @@ if (-not $nodeExe) { Install-PackageId 'OpenJS.NodeJS.LTS'; $nodeExe = Find-Node
 if (-not $nodeExe) { throw 'Node.js is not ready. Open a new terminal and retry install.cmd.' }
 Write-Host '[2/4] Preparing collector environment...'
 if (-not $SkipCollectors) {
+    try {
     $pythonExe = Find-Python
     if (-not $pythonExe) { Install-PackageId 'Python.Python.3.13'; $pythonExe = Find-Python }
     if (-not $pythonExe) { throw 'Python is not ready. Open a new terminal and retry install.cmd.' }
@@ -47,6 +49,11 @@ if (-not $SkipCollectors) {
     if ($LASTEXITCODE -ne 0) { throw 'Python 3.10+ is required. Install Python 3.13 and retry.' }
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'setup-refresh.ps1') -PythonPath $pythonExe
     if ($LASTEXITCODE -ne 0) { throw 'Collector setup failed. See the message above and retry.' }
+    } catch {
+        Write-Warning $_.Exception.Message
+        Write-Warning 'Basic calendar remains available. Retry collection setup in Settings or run install.cmd again.'
+        $SkipCollectors = $true
+    }
 }
 Write-Host '[3/4] Preparing private administrator settings...'
 $settingsFile = Join-Path $PSScriptRoot '.env.local'
@@ -59,13 +66,13 @@ if (-not (Test-Path -LiteralPath $settingsFile)) {
     [IO.File]::WriteAllText($settingsFile,$settings,(New-Object Text.UTF8Encoding($false)))
 }
 Write-Host '[4/4] Restoring baseline data and checking the app...'
-& $nodeExe --disable-warning=ExperimentalWarning scripts/prepare.mjs
+& $nodeExe --disable-warning=ExperimentalWarning scripts/prepare.mjs --desktop
 if ($LASTEXITCODE -ne 0) { throw 'Baseline data verification failed.' }
 if (-not $SkipCollectors) {
     $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $PSScriptRoot 'data\python-browsers'
     & (Join-Path $PSScriptRoot '.venv\Scripts\python.exe') -c "import requests,bs4,holidays,dateutil; from playwright.sync_api import sync_playwright; p=sync_playwright().start(); b=p.chromium.launch(headless=True); b.close(); p.stop()"
-    if ($LASTEXITCODE -ne 0) { throw 'Collector validation failed. Run install.cmd again.' }
+    if ($LASTEXITCODE -ne 0) { Write-Warning 'Collector validation failed. Retry in Settings. Basic calendar is available.' }
 }
-Write-Host 'Ready. Private administrator key: .env.local (do not share this file).'
-Write-Host 'Add your own MAL_CLIENT_ID there to refresh anime data.'
+Write-Host 'Ready. Open Settings to configure refresh. No admin key needed on this PC.'
+
 if (-not $NoLaunch) { & (Join-Path $PSScriptRoot 'start-public.ps1') }

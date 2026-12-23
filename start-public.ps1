@@ -16,14 +16,14 @@ $hash = [Security.Cryptography.SHA256]::Create()
 try { $instanceId = ([BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($PSScriptRoot.Replace('\','/').ToLowerInvariant())))).Replace('-','').ToLowerInvariant() } finally { $hash.Dispose() }
 try { $health = Invoke-RestMethod "$url/api/health" -TimeoutSec 2 } catch { $health = $null }
 if ($health) {
-    if ($health.app -ne 'otaku-life-desk' -or $health.edition -ne 'public' -or $health.instanceId -ne $instanceId) { throw 'Another app is using this port. Change PORT in .env.local.' }
+    if ($health.app -ne 'otaku-life-desk' -or $health.edition -ne 'desktop' -or $health.instanceId -ne $instanceId) { throw 'Another app is using this port. Change PORT in .env.local.' }
 } else {
     New-Item -ItemType Directory -Path 'data\logs' -Force | Out-Null
-    Start-Process -FilePath $nodeExe -ArgumentList '--disable-warning=ExperimentalWarning','server/public-main.mjs' -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $PSScriptRoot 'data\logs\server.log') -RedirectStandardError (Join-Path $PSScriptRoot 'data\logs\server-error.log') | Out-Null
+    Start-Process -FilePath $nodeExe -ArgumentList '--disable-warning=ExperimentalWarning','server/public-main.mjs','--desktop' -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $PSScriptRoot 'data\logs\server.log') -RedirectStandardError (Join-Path $PSScriptRoot 'data\logs\server-error.log') | Out-Null
     $ready = $false
     for ($attempt=0; $attempt -lt 60; $attempt++) {
         Start-Sleep -Milliseconds 300
-        try { $health = Invoke-RestMethod "$url/api/health" -TimeoutSec 2; if ($health.app -eq 'otaku-life-desk' -and $health.edition -eq 'public' -and $health.instanceId -eq $instanceId) { $ready=$true; break } } catch {}
+        try { $health = Invoke-RestMethod "$url/api/health" -TimeoutSec 2; if ($health.app -eq 'otaku-life-desk' -and $health.edition -eq 'desktop' -and $health.instanceId -eq $instanceId) { $ready=$true; break } } catch {}
     }
     if (-not $ready) { throw 'Server did not start. See data/logs/server-error.log.' }
 }

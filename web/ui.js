@@ -1,6 +1,6 @@
 import { isPublic, publicApi } from './public-client.js';
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-export const sourceNames = { onsen: '音泉', qlover: 'QloveR', culuchera: 'Culuchera', youtube: 'YouTube', radiko: 'Radiko', audee: 'AuDee', anime: '애니메이션', imas: '아이마스', imasdb: 'imas-db' };
+export const sourceNames = { 'onsen-tickets': '온센 티켓·응모', onsen: '音泉', qlover: 'QloveR', culuchera: 'Culuchera', youtube: 'YouTube', radiko: 'Radiko', audee: 'AuDee', anime: '애니메이션', imas: '아이마스', imasdb: 'imas-db' };
 export const kinds = { episode: '공개 회차', bonus: '추가 방송', broadcast: '주간 편성', scheduleHint: '요일 참고', scheduled: '방송 예정', rerun: '재방송', anime: '애니 방영', event: '행사', campaign: '캠페인', release: '상품·발매', deadline: '티켓 마감', birthday: '생일' };
 export const sourceClass = source => `source-${['onsen', 'qlover', 'culuchera', 'youtube', 'radiko', 'audee', 'imasdb'].includes(source) ? source : 'other'}`;
 export const domainOf = source => ['anime', 'imas'].includes(source) ? source : 'radio';

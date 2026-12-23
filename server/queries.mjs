@@ -2,7 +2,7 @@ import {radioPending} from './radio-pending.mjs';
 import { brandMatches, addDays, DAY_KEYS, monday, parseSourceDate, SOURCES, today } from './common.mjs';
 import { createFavoriteRelations } from './favorite-relations.mjs';
 
-export function createQueries(db, user, { programInfo = () => null,personInfo=()=>null } = {}) {
+export function createQueries(db, user, { programInfo = () => null, personInfo = () => null, publicMode = false } = {}) {
   const relations = createFavoriteRelations(db, user);
   const directFavorites = () => new Set(user.prepare('SELECT id FROM favorites').all().map(x => x.id));
   const favoriteGroups = () => {
@@ -14,11 +14,12 @@ export function createQueries(db, user, { programInfo = () => null,personInfo=()
   const unpack = rows => rows.map(r => JSON.parse(r.summary));
   const mark = items => { const groups=favoriteGroups();return items.map(x=>{const favoriteTypes=Object.keys(groups).filter(type=>groups[type].has(x.id)||groups[type].has(x.parentId));return {...x,favoriteTypes,favorite:!!favoriteTypes.length,directFavorite:favoriteTypes.includes('direct'),relatedFavorite:!favoriteTypes.includes('direct')&&!!favoriteTypes.length};}); };
   function events(start, end, domain = 'all') {
-    const sourceSql = domain === 'radio' ? "source NOT IN ('anime', 'imas', 'imasdb')" : domain === 'all' ? '1=1' : 'source=?';
+    const sourceSql = domain === 'radio' ? "source NOT IN ('anime', 'imas', 'imasdb', 'onsen-tickets')" : domain === 'all' ? "source <> 'onsen-tickets'" : 'source=?';
     const params = ['all', 'radio'].includes(domain) ? [] : [domain];
     const rows = db.prepare(`SELECT * FROM events WHERE ${sourceSql} AND ((date <= ? AND COALESCE(end_date, date) >= ?) OR recurrence IN ('weekly', 'yearly'))`).all(...params, end, addDays(start, -1));
     const result = [], profiles = new Map();
     const programLinks = new Map(user.prepare('SELECT title_id, program_id FROM program_links WHERE undone_at IS NULL').all().map(x => [x.title_id, x.program_id]));
+    const programExists = new Map();
     for (const row of rows) {
       const item = JSON.parse(row.summary);
       if (item.source === 'imasdb' && item.titleId) {
@@ -26,7 +27,7 @@ export function createQueries(db, user, { programInfo = () => null,personInfo=()
         const profile = profiles.get(item.titleId);
         if (profile) { item.programOfficialUrl = profile.officialUrl || null; item.programPersonalities = profile.personalities || []; item.programPersonalityText = profile.personalityText || ''; item.programListenLinks = profile.listenLinks || []; }
       }
-      if (item.source === 'imasdb' && programLinks.has(item.titleId)) { const linked = programLinks.get(item.titleId); if (db.prepare('SELECT 1 FROM programs WHERE id=?').get(linked)) { item.parentId = linked; item.manuallyLinked = true; } }
+      if (item.source === 'imasdb' && programLinks.has(item.titleId)) { const linked = programLinks.get(item.titleId); if (!programExists.has(linked)) programExists.set(linked, !!db.prepare('SELECT 1 FROM programs WHERE id=?').get(linked)); if (programExists.get(linked)) { item.parentId = linked; item.manuallyLinked = true; } }
       if (!row.recurrence) { if (row.date <= end && (row.end_date || row.date) >= start) result.push({ ...item, date: row.date < start ? start : row.date, eventDate: row.date, endDate: row.end_date }); continue; }
       for (let d = addDays(start, -1); d <= end; d = addDays(d, 1)) {
         if (row.recurrence === 'yearly') { if (d >= start && d.slice(5) === row.date) result.push({ ...item, date: d }); continue; }
@@ -79,7 +80,7 @@ export function createQueries(db, user, { programInfo = () => null,personInfo=()
     return { date, fallback, groups, favoriteCount: ids.size };
   }
   function radio({ week, source, day, q, page, limit, only, favoriteType, missing }) {
-    const filters = [], params = [], ids = favorites(favoriteType), pending=radioPending(db);
+    const filters = [], params = [], ids = favorites(favoriteType), pending = publicMode ? new Map() : radioPending(db);
     if(missing){const selected=[...pending].filter(([,x])=>missing==='latest'?x.latestMissing:x.missingCount>0).map(([id])=>id);if(!selected.length)return {items:[],total:0,page,limit,week};filters.push(`id IN (${selected.map(()=>'?').join(',')})`);params.push(...selected);}
     if (source !== 'all') { filters.push('source=?'); params.push(source); }
     if (day !== 'all') { filters.push(day === 'UNKNOWN' ? "days=''" : 'instr(days, ?) > 0'); if (day !== 'UNKNOWN') params.push(day); }
@@ -91,15 +92,24 @@ export function createQueries(db, user, { programInfo = () => null,personInfo=()
     const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
     const total = db.prepare(`SELECT count(*) AS n FROM programs ${where}`).get(...params).n;
     const rows = db.prepare(`SELECT summary FROM programs ${where} ORDER BY title, id LIMIT ? OFFSET ?`).all(...params, limit, (page - 1) * limit);
-    const count = db.prepare('SELECT count(*) AS n FROM episodes WHERE program_id=? AND date>=? AND date<=?');
-    const items = mark(unpack(rows), ids).map(x => ({ ...x, ...(pending.get(x.id)||{missingCount:0,latestMissing:false}), weekEpisodeCount: count.get(x.id, week, addDays(week, 6)).n }));
+    const unpacked = unpack(rows);
+    const weekCounts = new Map();
+    if (unpacked.length) {
+      const pIds = unpacked.map(x => x.id);
+      for (const r of db.prepare(`SELECT program_id, count(*) AS n FROM episodes WHERE program_id IN (${pIds.map(() => '?').join(',')}) AND date>=? AND date<=? GROUP BY program_id`).all(...pIds, week, addDays(week, 6))) weekCounts.set(r.program_id, r.n);
+    }
+    const items = mark(unpacked).map(x => ({ ...x, ...(pending.get(x.id)||{missingCount:0,latestMissing:false}), weekEpisodeCount: weekCounts.get(x.id) || 0 }));
     return { items, total, page, limit, week };
   }
-  function detail(id, page, limit) {
+  function detail(id, page, limit, durationFilter) {
     const p = db.prepare('SELECT detail FROM programs WHERE id=?').get(id);
     if (!p) return null;
-    const total = db.prepare('SELECT count(*) AS n FROM episodes WHERE program_id=?').get(id).n;
-    return { program: mark([JSON.parse(p.detail)])[0], items: unpack(db.prepare("SELECT summary FROM episodes WHERE program_id=? ORDER BY date DESC, json_extract(summary,'$.sourceOrder'), id LIMIT ? OFFSET ?").all(id, limit, (page - 1) * limit)), total, page, limit };
+    const program = mark([JSON.parse(p.detail)])[0];
+    const minDuration = program.channelSlug === 'youtube-imas-official' ? (durationFilter ?? 900) : 0;
+    const where = minDuration === -1 ? " AND json_extract(summary,'$.durationSeconds') IS NULL" : minDuration > 0 ? " AND json_extract(summary,'$.durationSeconds')>=?" : '';
+    const params = minDuration > 0 ? [id, minDuration] : [id];
+    const total = db.prepare('SELECT count(*) AS n FROM episodes WHERE program_id=?' + where).get(...params).n;
+    return { program, minDuration, items: unpack(db.prepare("SELECT summary FROM episodes WHERE program_id=?" + where + " ORDER BY date DESC, json_extract(summary,'$.sourceOrder'), id LIMIT ? OFFSET ?").all(...params, limit, (page - 1) * limit)), total, page, limit };
   }
   function status(worker) {
     const saved = new Map(db.prepare('SELECT id, indexed_at, updated_at, count, error FROM sources').all().map(x => [x.id, x]));
@@ -109,5 +119,11 @@ export function createQueries(db, user, { programInfo = () => null,personInfo=()
       return { id, label, indexedAt: s?.indexed_at || null, updatedAt: s?.updated_at || null, count: s?.count || 0, error: s?.error || null, state: s?.error ? (s.indexed_at ? 'cached' : 'error') : !s?.indexed_at ? 'pending' : date && date < addDays(today(), -3) ? 'stale' : 'ready' };
     }) };
   }
-  return { timeline, home, radio, detail, status, favorites, mark };
+  function applications() {
+    const items = mark(unpack(db.prepare("SELECT summary FROM events WHERE kind='deadline' AND source IN ('imas','onsen-tickets') ORDER BY date IS NULL,date,id").all()));
+    const related = favorites();
+    for (const item of items) if (!item.favorite && item.programIds?.some(id => related.has(id))) { item.favorite = true; item.relatedFavorite = true; }
+    return { items, total: items.length, sources: status({ running: false }).sources.filter(x => ['imas','onsen-tickets'].includes(x.id)) };
+  }
+  return { timeline, home, radio, detail, status, favorites, mark, applications };
 }

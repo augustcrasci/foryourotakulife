@@ -1,3 +1,9 @@
+import {createDesktopDownloads,downloadConfig,priorityNotice} from './desktop-downloads.mjs';
+import {refreshPlan,requiredTools} from './refresh-plan.mjs';
+import {priorities,selectPriority} from './priority-plan.mjs';
+import {radioSources,changeRadioSource} from './radio-sources.mjs';
+import {createServiceImport} from './service-import.mjs';
+import {checkMal} from './source-check.mjs';
 import {archiveFavorites} from './radio-pending.mjs';
 import { createPeople } from './people.mjs';
 import { pastEvents } from './past-events.mjs';
@@ -24,7 +30,7 @@ import { createProgramLinks } from './program-links.mjs';
 import { createHistory } from './history.mjs';
 import { addDays, DAY_KEYS, monday, SOURCES, today, validDate, idFor } from './common.mjs';
 
-const routes = new Set(['/', '/today', '/radio', '/anime', '/imas', '/imas/past', '/imas/history', '/calendar', '/settings', '/records', '/library', '/interests', '/people']);
+const routes = new Set(['/applications','/', '/today', '/radio', '/anime', '/imas', '/imas/past', '/imas/history', '/calendar', '/settings', '/records', '/library', '/interests', '/people']);
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 function integer(value, fallback, max) { if (value === null) return fallback; if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > max) throw fail(`조회 범위는 1~${max}까지 가능합니다.`); return Number(value); }
 function dateParam(params, key, fallback) { const date = params.get(key) || fallback; if (!validDate(date)) throw fail('날짜 형식을 확인해 주세요.'); return date; }
@@ -38,12 +44,14 @@ async function body(req) {
 }
 export function createApp(config, { autoIndex = true } = {}) {
   const publicMode = config.publicMode === true;
+  const desktopDownloads=!publicMode&&config.desktopMode&&config.desktopDownloads;
   if (publicMode) autoIndex = false;
   const db = openIndex(config.dataDir), user = openUser(config.dataDir), history = createHistory(config);
   const people = createPeople(db, history);
-  const query=createQueries(db,user,{programInfo:history.programInfo,personInfo:people.get});
+  const query=createQueries(db,user,{programInfo:history.programInfo,personInfo:people.get,publicMode});
   const favoriteInfo=id=>favoriteMetadata(db,people,id);
   const records = createRecords(user, db, config);
+  const account=publicMode?null:createServiceImport(config,favoriteInfo);
   const favoriteTransfer = createFavoriteTransfer(db,user,records,favoriteInfo);
   const libraryFiles = createLibraryFiles(config,db);
   const setupInstaller=createSetupInstaller(config);
@@ -63,7 +71,17 @@ export function createApp(config, { autoIndex = true } = {}) {
     worker.on('exit', () => { indexing.running = false; indexing.source = null; if (pendingAll || pendingSources.size) { const next = pendingAll ? null : [...pendingSources]; pendingAll = false; pendingSources.clear(); index(true, next); } else { for (const fn of listeners) fn(); listeners.clear(); } });
     return true;
   };
-  const radioBridge = createRadioBridge(config, () => index(true));
+  const radioBridge = desktopDownloads ? createDesktopDownloads(config,async (source,job)=>{
+    index(true,[source]);
+    if(indexing.running)await new Promise(resolve=>listeners.add(resolve));
+    if(db.prepare('SELECT error FROM sources WHERE id=?').get(source)?.error)throw Error('index');
+    if(job.status==='done'&&job.contentKey&&!db.prepare("SELECT 1 FROM episodes WHERE source=? AND json_extract(summary,'$.slug')=? AND json_extract(summary,'$.contentKey')=? AND json_extract(summary,'$.downloaded')=1").get(source,job.slug,job.contentKey))throw Error('unverified');
+  },{busy:source=>refresh.status().some(job=>job.source===source&&['queued','running'].includes(job.state)),notice:priorityNotice})
+    :createRadioBridge(config, () => index(true));
+  function priority(){
+    if(!radioBridge.available||publicMode)throw fail('개인 라디오 연결이 필요합니다.',403);
+    return priorities(db,config);
+  }
   const refresh = createRefresh(config, async source => { index(true, [source]); if (indexing.running) await new Promise(resolve => listeners.add(resolve)); const state = db.prepare('SELECT error FROM sources WHERE id=?').get(source); if (state?.error) throw new Error('색인 반영 실패'); });
   const server = http.createServer(async (req, res) => {
     const host = req.headers.host;
@@ -72,36 +90,62 @@ export function createApp(config, { autoIndex = true } = {}) {
     try {
       if (!publicMode && !allowedHosts.includes(host)) throw fail('허용되지 않은 호스트입니다.', 403);
       const url = new URL(req.url, `http://${host}`), p = url.searchParams;
+      if(config.desktopMode&&!desktopDownloads && url.pathname==='/library'){res.writeHead(302,{Location:'/radio'});res.end();return;}
+      if(config.desktopMode && (/^\/api\/(radio\/connect|legacy-radio)(\/|$)/.test(url.pathname)||!desktopDownloads&&/^\/api\/(archive|library)(\/|$)/.test(url.pathname))) throw fail('이 설치에서는 파일 다운로드를 제공하지 않습니다.',403);
       if (['/api/admin/refresh','/api/admin/history'].includes(url.pathname)) {
         if (publicMode && !adminAuthorized(req.headers.authorization, config.adminToken)) throw fail('관리자 인증이 필요합니다.', 401);
         if (!publicMode && req.method === 'POST' && req.headers.origin !== `http://${host}`) throw fail('같은 화면에서 요청해 주세요.', 403);
         if (url.pathname === '/api/admin/history') { if (req.method === 'GET') return send(200, history.status()); if (req.method === 'POST') { const input = await body(req); return send(200, await history.collect(input.kind, input.url)); } throw fail('지원하지 않는 요청입니다.', 405); }
         if (req.method === 'GET') return send(200, { jobs: refresh.status(), indexing: indexing.running, sources: query.status(indexing).sources });
-        if (req.method === 'POST') {const input=await body(req);return send(202,input.action==='cancel'?refresh.cancel(input.source):refresh.start(input.source));}
+        if (req.method === 'POST') {const input=await body(req);if(desktopDownloads&&input.action!=='cancel'&&radioBridge.busy())throw fail('라디오 다운로드가 끝난 뒤 갱신하세요.',409);return send(202,input.action==='cancel'?refresh.cancel(input.source):refresh.start(input.source));}
         throw fail('지원하지 않는 요청입니다.', 405);
       }
       if (publicMode) {
         if (!['GET', 'HEAD'].includes(req.method)) throw fail('배포용에서는 서버 변경·다운로드·수집을 지원하지 않습니다.', 403);
-        const readPaths = new Set(['/api/health','/api/status','/api/favorite-metadata','/api/home','/api/events','/api/radio','/api/program','/api/works','/api/work','/api/history','/api/history/status','/api/history/programs','/api/history/item','/api/people','/api/past-events']);
+        const readPaths = new Set(['/api/applications','/api/health','/api/status','/api/favorite-metadata','/api/home','/api/events','/api/radio','/api/program','/api/works','/api/work','/api/history','/api/history/status','/api/history/programs','/api/history/item','/api/people','/api/past-events']);
         if (url.pathname.startsWith('/api/') && !readPaths.has(url.pathname)) throw fail('배포용에서 제공하지 않는 기능입니다.', 403);
         p.delete('favorites');p.delete('missing'); // Browser-owned favorites are applied in the public client.
       }
       if (req.method === 'POST') {
         if (req.headers.origin !== `http://${host}`) throw fail('같은 화면에서 요청해 주세요.', 403);
+        if (url.pathname === '/api/radio/connect') { await body(req); if (!radioBridge.available) throw fail('이 설치에서는 개인 라디오 다운로더를 연결하지 않습니다.',403); await radioBridge.ensure(); return send(200,{url:radioBridge.base+'/web/index.html'}); }
         if(url.pathname==='/api/legacy-interest/remove') {const input=await body(req);if(!['anime_calendar_person_favorites','anime_calendar_studio_favorites','radio_calendar_performer_favorites_v1'].includes(input.key)||typeof input.value!=='string'||input.value.length>300)throw fail('기존 관심 항목을 확인해 주세요.');await records.backup();for(const row of user.prepare("SELECT key,value FROM settings WHERE key LIKE 'legacy:%'").all()){const data=JSON.parse(row.value);if(Array.isArray(data[input.key])){data[input.key]=data[input.key].filter(x=>String(x)!==input.value);user.prepare('UPDATE settings SET value=? WHERE key=?').run(JSON.stringify(data),row.key);}}return send(200,{saved:true});}
+        if(url.pathname==='/api/setup/welcome'){
+          await body(req);
+          user.prepare("INSERT OR REPLACE INTO settings VALUES ('welcomeSeen','1')").run();
+          return send(200,{saved:true});
+        }
         if(url.pathname==='/api/setup/install'){await body(req);return send(202,setupInstaller.start());}
         if(url.pathname==='/api/favorites/restore')return send(200,await favoriteTransfer.restore(await body(req)));
         if(url.pathname==='/api/library/files')return send(200,await libraryFiles.update(await body(req)));
         if(url.pathname==='/api/library/listened') {const input=await body(req);if(typeof input.listened!=='boolean'||!db.prepare('SELECT id FROM episodes WHERE id=?').get(input.id))throw fail('회차와 감상 상태를 확인해 주세요.');await records.backup();user.prepare('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run('library:listened:'+input.id,JSON.stringify(input.listened));return send(200,{saved:true});}
+        if (url.pathname === '/api/radio-sources')return send(200,changeRadioSource(config,await body(req)));
+        if (url.pathname === '/api/service-import') return send(200,await account.run(await body(req)));
+        if (url.pathname === '/api/source-settings/check') return send(200,await checkMal(config,await body(req)));
         if (url.pathname === '/api/source-settings') return send(200, saveSourceSettings(config, await body(req)));
-        if(url.pathname==='/api/archive/favorites')return send(200,await archiveFavorites(db,user,radioBridge,await body(req)));
+        if(url.pathname==='/api/archive/settings'){
+          if(!desktopDownloads)throw fail('PC 설치판 전용입니다.',403);
+          if(radioBridge.busy())throw fail('다운로드가 끝나면 변경하세요.',409);
+          return send(200,downloadConfig(config,await body(req)));
+        }
+        if(url.pathname==='/api/archive/priority'){
+          priority();
+          const input=await body(req);
+          selectPriority(db,config,input);
+          return send(200,{saved:true});
+        }
+        if(url.pathname==='/api/archive/favorites')return send(200,await archiveFavorites(db,user,radioBridge,await body(req),priority()));
         if (url.pathname === '/api/archive') {
           if(!radioBridge.available)throw fail('이 설치에서는 다운로드를 제공하지 않습니다.',403);
           const input = await body(req), row = db.prepare('SELECT summary FROM episodes WHERE id=?').get(input.id);
           if (!row) throw fail('다운로드할 회차를 찾을 수 없습니다.', 404);
-          try { return send(202, await radioBridge.enqueue(JSON.parse(row.summary))); } catch (e) { throw fail(e.message, 502); }
+          const episode=JSON.parse(row.summary);
+          priority().checkEpisode(episode);
+          try { return send(202, await radioBridge.enqueue(episode)); } catch (e) { throw fail(e.message, 502); }
         }
-        if (url.pathname === '/api/refresh') {const input=await body(req);return send(202,input.action==='cancel'?refresh.cancel(input.source):refresh.start(input.source));}
+        if (url.pathname === '/api/refresh') {const input=await body(req);
+          if(desktopDownloads&&input.action!=='cancel'&&radioBridge.busy())throw fail('라디오 다운로드가 끝난 뒤 갱신하세요.',409);
+          return send(202,input.action==='cancel'?refresh.cancel(input.source):refresh.start(input.source,input.only));}
         if (url.pathname === '/api/history/collect') { const input = await body(req); return send(200, await history.collect(input.kind, input.url)); }
         if (url.pathname === '/api/legacy') return send(200, await legacy.importLegacy(await body(req)));
         if (url.pathname === '/api/legacy/preview') { const input = await body(req); return send(200, input.radio ? await legacy.radioPreview() : legacy.preview(input)); }
@@ -132,7 +176,7 @@ export function createApp(config, { autoIndex = true } = {}) {
         }
         if (url.pathname === '/api/settings') {
           const input = await body(req);
-          if (!routes.has(input.startPage) || input.startPage === '/') throw fail('시작 화면을 확인해 주세요.');
+          if (config.desktopMode&&!desktopDownloads && input.startPage==='/library' || !routes.has(input.startPage) || input.startPage === '/') throw fail('시작 화면을 확인해 주세요.');
           await records.backup();
           user.prepare("INSERT INTO settings VALUES ('startPage', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(input.startPage);
           return send(200, { startPage: input.startPage });
@@ -141,17 +185,33 @@ export function createApp(config, { autoIndex = true } = {}) {
       }
       if (!['GET', 'HEAD'].includes(req.method)) throw fail('지원하지 않는 요청입니다.', 405);
       if(url.pathname==='/api/favorite-metadata'){const ids=(p.get('ids')||'').split(',').filter(Boolean);if(ids.length>50||ids.some(id=>id.length>180))throw fail('관심 정보는 50개씩 확인해 주세요.');return send(200,{items:ids.map(favoriteInfo).filter(Boolean)});}
+      if(url.pathname==='/api/setup/requirements'){
+        const source=p.get('source')||'all';
+        if(desktopDownloads&&['download','download-youtube'].includes(source)){
+          const needed=new Set(source==='download'?['ffmpeg']:['ffmpeg','ytDlp']);
+          const status=await checkSetup(config,needed);
+          const missing=[...needed].filter(tool=>!status[tool]);
+          const ids=[source==='download'?'radio':'youtube'];
+          return send(200,{missing,ready:missing.length?[]:ids,blocked:missing.length?ids:[]});
+        }
+        const needs=requiredTools(source);
+        const status=needs.size?await checkSetup(config,needs):{};
+        return send(200,refreshPlan(source,status));
+      }
       if(url.pathname==='/api/setup')return send(200,await checkSetup(config));
       if(url.pathname==='/api/data-quality')return send(200,dataQuality(db,today()));
       if(url.pathname==='/api/setup/install')return send(200,setupInstaller.status());
       if(url.pathname==='/api/favorites/transfer')return send(200,favoriteTransfer.export());
       if(url.pathname==='/api/library/files')return send(200,await libraryFiles.list(p.get('programId')));
+      if(url.pathname==='/api/archive/settings')return send(200,downloadConfig(config));
+      if(url.pathname==='/api/archive/priority')return send(200,{groups:priority().list()});
+      if (url.pathname === '/api/radio-sources')return send(200,radioSources(config));
       if (url.pathname === '/api/source-settings') return send(200, sourceSettingsStatus(config));
       if (url.pathname === '/api/past-events') return send(200, pastEvents(db, history, { before: today(), year: /^\d{4}$/.test(p.get('year')) ? p.get('year') : '', q: (p.get('q') || '').slice(0, 200), page: integer(p.get('page'), 1, 10000), limit: integer(p.get('limit'), 50, 100) }));
       if (url.pathname === '/api/people') { if (p.get('id')) { const value = people.get(p.get('id')); if (!value) throw fail('인물을 찾을 수 없습니다.', 404); return send(200, query.mark([{...value,title:value.name,source:'person'}])[0]); } return send(200, people.list({ q: (p.get('q') || '').slice(0, 200), page: integer(p.get('page'), 1, 10000), limit: integer(p.get('limit'), 50, 100) })); }
-      if (url.pathname === '/api/health') return send(200, { app: 'otaku-life-desk', version: '0.1.0', ...(publicMode ? { edition: 'public',instanceId:config.publicInstanceId } : { workspace: ROOT }) });
-      if (url.pathname === '/api/status') { const download = publicMode ? { connected: false, queueLength: 0, running: 0 } : await radioBridge.status(); return send(200, { ...query.status(indexing), edition: publicMode ? 'public' : 'local', downloads: { connected: download.connected, queueLength: download.queueLength, running: download.running }, refreshJobs: publicMode ? [] : refresh.status() }); }
-      if (url.pathname === '/api/jobs') return send(200, { downloads: { ...await radioBridge.status(), available: radioBridge.available }, refresh: refresh.status() });
+      if (url.pathname === '/api/health') return send(200, { app: 'otaku-life-desk', version: '0.1.0', ...(publicMode ? { edition: 'public',instanceId:config.publicInstanceId } : config.desktopMode ? {edition:'desktop',instanceId:config.publicInstanceId} : { workspace: ROOT }) });
+      if (url.pathname === '/api/status') { const download = publicMode ? { connected: false, queueLength: 0, running: 0 } : await radioBridge.status(); return send(200, { ...query.status(indexing), edition: publicMode ? 'public' : config.desktopMode ? 'desktop' : 'local', downloads: { connected: download.connected, queueLength: download.queueLength, running: download.running, notice: download.notice }, refreshJobs: publicMode ? [] : refresh.status() }); }
+      if (url.pathname === '/api/jobs') return send(200, { downloads: { ...await radioBridge.status(), available: radioBridge.available }, refresh: refresh.status(), ...(radioBridge.ytDlpStatus ? { ytDlp: await radioBridge.ytDlpStatus() } : {}) });
       if (url.pathname === '/api/legacy') return send(200, { snapshots: legacy.snapshots(), keys: LEGACY_KEYS });
       if (url.pathname === '/api/history/status') return send(200, history.status());
       if (url.pathname === '/api/history/programs') {
@@ -160,7 +220,7 @@ export function createApp(config, { autoIndex = true } = {}) {
         return send(200, { items: [...new Map([...recent, ...catalog].map(x => [x.titleId, x])).values()].sort((a, b) => a.title.localeCompare(b.title)) });
       }
       if (url.pathname === '/api/history/item') { const item = history.get(p.get('id')); if (!item) throw fail('보관된 과거 자료를 찾을 수 없습니다.', 404); return send(200, item); }
-      if (url.pathname === '/api/settings') return send(200, { startPage: user.prepare("SELECT value FROM settings WHERE key='startPage'").get()?.value || '/today' });
+      if (url.pathname === '/api/settings') return send(200, { firstRun:!user.prepare("SELECT 1 FROM settings WHERE key='welcomeSeen'").get(),startPage: user.prepare("SELECT value FROM settings WHERE key='startPage'").get()?.value || '/today' });
       if (url.pathname === '/api/export') { res.setHeader('Content-Disposition', `attachment; filename="otaku-records-${today()}.json"`); return send(200, records.exportData()); }
       if (url.pathname === '/api/records') {
         if (p.get('id')) { const value = records.get(p.get('id')); if (!value) throw fail('기록을 찾을 수 없습니다.', 404); return send(200, value); }
@@ -178,6 +238,7 @@ export function createApp(config, { autoIndex = true } = {}) {
         return send(200, { items });
       }
       if (url.pathname === '/api/record-parents') return send(200, { items: user.prepare("SELECT DISTINCT json_extract(snapshot,'$.parentId') AS id, COALESCE(json_extract(snapshot,'$.parentTitle'), json_extract(snapshot,'$.programTitle')) AS title FROM records WHERE deleted_at IS NULL AND json_extract(snapshot,'$.parentId') IS NOT NULL LIMIT 1000").all() });
+      if (url.pathname === '/api/applications') return send(200, query.applications());
       if (url.pathname === '/api/home') return send(200, query.home(dateParam(p, 'date', today()), p.get('favorites') === '1'));
       const page = () => integer(p.get('page'), 1, 10000), limit = (n = 50) => integer(p.get('limit'), n, 100);
       if (url.pathname === '/api/history') return send(200, history.list({ kind: p.get('kind') || 'episodes', titleId: p.get('titleId') || '', categoryId: p.get('categoryId') || '', q: p.get('q') || '', page: page(), limit: limit() }));
@@ -196,19 +257,42 @@ export function createApp(config, { autoIndex = true } = {}) {
       if (url.pathname === '/api/library') {
         const result=library(db, { source: p.get('source') || '', q: (p.get('q') || '').slice(0, 200), page: page(), limit: limit(48),view:p.get('view'),programId:p.get('programId')||'' });
         const states=libraryFiles.states(),listened=new Set(user.prepare("SELECT key FROM settings WHERE key LIKE 'library:listened:%' AND value='true'").all().map(x=>x.key.slice('library:listened:'.length)));
-        for(const x of result.items) {x.reviewCount=user.prepare('SELECT count(*) AS n FROM records WHERE deleted_at IS NULL AND (target_id=? OR json_extract(snapshot,\'$.parentId\')=?)').get(x.id,x.id).n;if(result.view==='programs'){x.listenedCount=db.prepare('SELECT id FROM episodes WHERE program_id=?').all(x.id).filter(e=>listened.has(e.id)).length;}else{x.listened=listened.has(x.id);x.fileState=states[x.id]||null;}}
+        const ids=result.items.map(x=>x.id),reviewCounts=new Map(),listenedCounts=new Map();
+        if(ids.length){
+          const ph=ids.map(()=>'?').join(',');
+          const rows=result.view==='programs'
+            ?user.prepare(`SELECT COALESCE(json_extract(snapshot,'$.parentId'),target_id) AS k,count(*) AS n FROM records WHERE deleted_at IS NULL AND (target_id IN (${ph}) OR json_extract(snapshot,'$.parentId') IN (${ph})) GROUP BY k`).all(...ids,...ids)
+            :user.prepare(`SELECT target_id AS k,count(*) AS n FROM records WHERE deleted_at IS NULL AND target_id IN (${ph}) GROUP BY target_id`).all(...ids);
+          for(const r of rows)reviewCounts.set(r.k,r.n);
+          if(result.view==='programs'&&listened.size){
+            for(const e of db.prepare(`SELECT id,program_id FROM episodes WHERE program_id IN (${ph})`).all(...ids))if(listened.has(e.id))listenedCounts.set(e.program_id,(listenedCounts.get(e.program_id)||0)+1);
+          }
+        }
+        for(const x of result.items) {x.reviewCount=reviewCounts.get(x.id)||0;if(result.view==='programs'){x.listenedCount=listenedCounts.get(x.id)||0;}else{x.listened=listened.has(x.id);x.fileState=states[x.id]||null;}}
         return send(200,result);
       }
       if (url.pathname === '/api/radio') {
         const source = p.get('source') || 'all', day = p.get('day') || 'all', q = p.get('q') || '';
-        if (!['all', ...Object.keys(SOURCES).filter(x => !['anime', 'imas'].includes(x))].includes(source) || !['all', 'UNKNOWN', ...DAY_KEYS].includes(day) || q.length > 200) throw fail('필터를 확인해 주세요.');
+        if (!['all', ...Object.keys(SOURCES).filter(x => !['anime', 'imas', 'onsen-tickets'].includes(x))].includes(source) || !['all', 'UNKNOWN', ...DAY_KEYS].includes(day) || q.length > 200) throw fail('필터를 확인해 주세요.');
         return send(200, query.radio({ week: monday(dateParam(p, 'week', today())), source, day, q, page: page(), limit: limit(), only: p.get('favorites') === '1', favoriteType:p.get('favoriteType'),missing:p.get('missing') }));
       }
       if (url.pathname === '/api/program') {
-        const value = query.detail(p.get('id'), page(), limit(30));
+        const duration = p.has('minDuration') ? Number(p.get('minDuration')) : undefined;
+        if (duration !== undefined && ![-1,0,900,1800].includes(duration)) throw fail('영상 길이 필터를 확인해 주세요.');
+        const value = query.detail(p.get('id'), page(), limit(30), duration);
         if (!value) throw fail('프로그램을 찾을 수 없습니다.', 404);
-        for (const episode of value.items) episode.reviewCount = records.list({ targetId: episode.id, limit: 1 }).total;
+        if (publicMode || !value.items.length) {
+          for (const episode of value.items) episode.reviewCount = 0;
+        } else if (!user.prepare('SELECT 1 FROM links WHERE undone_at IS NULL LIMIT 1').get()) {
+          const epIds = value.items.map(e => e.id);
+          const counts = new Map(user.prepare(`SELECT target_id, count(*) AS n FROM records WHERE deleted_at IS NULL AND target_id IN (${epIds.map(() => '?').join(',')}) GROUP BY target_id`).all(...epIds).map(r => [r.target_id, r.n]));
+          for (const episode of value.items) episode.reviewCount = counts.get(episode.id) || 0;
+        } else {
+          for (const episode of value.items) episode.reviewCount = records.list({ targetId: episode.id, limit: 1 }).total;
+        }
         if(!radioBridge.available)for(const episode of value.items)episode.downloadable=false;
+        else if(desktopDownloads&&!value.program.slug)value.needsDownloadRefresh=true;
+        else value.priority=priority().describe(value.program);
         return send(200, value);
       }
       if (url.pathname === '/api/events') {
@@ -223,7 +307,7 @@ export function createApp(config, { autoIndex = true } = {}) {
       }
       if (url.pathname.startsWith('/api/')) throw fail('요청 경로를 찾을 수 없습니다.', 404);
       if (url.pathname === '/') { res.writeHead(302, { Location: user.prepare("SELECT value FROM settings WHERE key='startPage'").get()?.value || '/today' }); return res.end(); }
-      let file = 'index.html';
+      let file = config.desktopMode ? 'desktop.html' : 'index.html';
       if (!routes.has(url.pathname)) {
         if (!/^\/assets\/[a-zA-Z0-9_/-]+\.(?:js|css|svg)$/.test(url.pathname)) throw fail('페이지를 찾을 수 없습니다.', 404);
         file = url.pathname.slice('/assets/'.length);
@@ -237,5 +321,5 @@ export function createApp(config, { autoIndex = true } = {}) {
   const timer = autoIndex ? setInterval(() => index(), 60_000) : null;
   timer?.unref();
   if (autoIndex) index();
-  return { server, db, user, index, indexing, waitForIndex: () => !indexing.running ? Promise.resolve() : new Promise(resolve => listeners.add(resolve)), async close() { closed = true; if (timer) clearInterval(timer); if (worker && indexing.running) await worker.terminate(); await new Promise(resolve => server.close(resolve)); db.close(); user.close(); history.close(); } };
+  return { server, db, user, index, indexing, waitForIndex: () => !indexing.running ? Promise.resolve() : new Promise(resolve => listeners.add(resolve)), async close() { closed = true;radioBridge.close?.(); account?.stop(); if (timer) clearInterval(timer); if (worker && indexing.running) await worker.terminate(); await new Promise(resolve => server.close(resolve)); db.close(); user.close(); history.close(); } };
 }

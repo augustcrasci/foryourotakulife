@@ -4,26 +4,7 @@ import { spawn } from 'node:child_process';
 
 import { sanitizeFilename } from './onsen-utils.mjs';
 
-const DEFAULT_YOUTUBE_CHANNEL_SOURCES = [
-  {
-    id: 'youtube-agqr',
-    slug: 'youtube-agqr',
-    url: 'https://www.youtube.com/@agqr/videos',
-    title: '文化放送A&G',
-  },
-  {
-    id: 'youtube-cueon',
-    slug: 'youtube-cueon',
-    url: 'https://www.youtube.com/@CueOn.Radiostation/videos',
-    title: 'CueOn / 声優ラジオチャンネル',
-  },
-  {
-    id: 'youtube-voice-lounge',
-    slug: 'youtube-voice-lounge',
-    url: 'https://www.youtube.com/@voice-lounge/videos',
-    title: 'Voice Lounge Channel',
-  },
-];
+import { DEFAULT_YOUTUBE_CHANNEL_SOURCES } from './youtube-defaults.mjs';
 
 function loadDotEnvValues() {
 
@@ -121,7 +102,9 @@ function parseYoutubeChannelSources() {
   return mergedChannels.length ? mergedChannels : DEFAULT_YOUTUBE_CHANNEL_SOURCES;
 }
 
-export const YOUTUBE_CHANNELS = parseYoutubeChannelSources();
+export const YOUTUBE_CHANNELS = process.env.OTAKU_CHANNEL_LIST
+  ? JSON.parse(readFileSync(process.env.OTAKU_CHANNEL_LIST,'utf8')).items
+  : parseYoutubeChannelSources();
 function getYtDlpCandidates() {
   const candidates = [
     process.env.YTDLP_PATH,

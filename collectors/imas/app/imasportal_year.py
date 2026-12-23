@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Callable
@@ -59,19 +60,30 @@ def build_month_targets(month_count: int = 12) -> list[MonthTarget]:
 
 
 def infer_ongoing_start_year(start_month: int, start_day: int, end_month: int, end_day: int, target: MonthTarget) -> int:
+    # The sidebar keeps today's active events even when browsing future months.
     today = date.today()
-    candidate_years = [today.year - 1, today.year, target.year - 1, target.year]
-
-    for year in dict.fromkeys(candidate_years):
-        start_date = date(year, start_month, start_day)
-        end_year = year + 1 if (end_month, end_day) < (start_month, start_day) else year
-        end_date = date(end_year, end_month, end_day)
-        if start_date <= today <= end_date:
+    for year in (today.year - 1, today.year):
+        try:
+            start = date(year, start_month, start_day)
+            end = date(year + int((end_month, end_day) < (start_month, start_day)), end_month, end_day)
+        except ValueError:
+            continue
+        if start <= today <= end:
             return year
-
-    if start_month < target.month:
-        return target.year + 1
-    return target.year
+    # Upcoming campaigns use the month being collected. In October,
+    # 9/25~11/1 still starts in this year, never next year.
+    first = date(target.year, target.month, 1)
+    last = date(target.year, target.month, monthrange(target.year, target.month)[1])
+    for year in (target.year - 1, target.year):
+        end_year = year + 1 if (end_month, end_day) < (start_month, start_day) else year
+        try:
+            start_date = date(year, start_month, start_day)
+            end_date = date(end_year, end_month, end_day)
+        except ValueError:
+            continue
+        if start_date <= last and end_date >= first:
+            return year
+    raise ValueError('진행 중인 일정의 기간이 조회한 달과 일치하지 않습니다.')
 
 
 def extract_brand_names(item: Any) -> str:
@@ -121,26 +133,32 @@ def extract_month_day_tokens(text: str) -> list[tuple[int, int]]:
     return tokens
 
 
-def build_date_string(date_id: str | None, time_text: str, target: MonthTarget) -> str:
+def build_date_string(date_id: str | None, time_text: str, target: MonthTarget) -> str | None:
     if date_id:
-        return date_id.replace("schedule_list_", "")
+        value = date_id.removeprefix("schedule_list_")
+        try:
+            return date.fromisoformat(value).isoformat()
+        except ValueError:
+            return None
 
     month_day_tokens = extract_month_day_tokens(time_text)
     if RANGE_MARK_PATTERN.search(time_text) and len(month_day_tokens) >= 2:
         (start_month, start_day), (end_month, end_day) = month_day_tokens[:2]
-        start_year = infer_ongoing_start_year(start_month, start_day, end_month, end_day, target)
+        try:
+            start_year = infer_ongoing_start_year(start_month, start_day, end_month, end_day, target)
+        except ValueError:
+            return None
         return f"{start_year}-{start_month:02d}-{start_day:02d} Ongoing"
 
     if RANGE_MARK_PATTERN.search(time_text) and month_day_tokens:
         start_month, start_day = month_day_tokens[0]
-        year = target.year + (1 if start_month < target.month else 0)
-        return f"{year}-{start_month:02d}-{start_day:02d} Ongoing"
-
-    if re.search(r"\d{1,2}[:\uff1a]\d{2}", time_text):
-        today = date.today()
-        return today.strftime("%Y-%m-%d")
-
-    return f"{target.year}-{target.month:02d}-01 Ongoing"
+        year = target.year - (1 if start_month > target.month else 0)
+        try:
+            return f"{date(year, start_month, start_day).isoformat()} Ongoing"
+        except ValueError:
+            return None
+    # Time-only or unknown labels cannot establish a calendar date.
+    return None
 
 
 def extract_schedule_item(item: Any, target: MonthTarget) -> dict[str, str] | None:
@@ -160,6 +178,13 @@ def extract_schedule_item(item: Any, target: MonthTarget) -> dict[str, str] | No
     )
     time_label = item.locator('p[class*="style_head_dsdate"]')
     time_text = time_label.inner_text().strip() if time_label.count() else ""
+    date_text = build_date_string(date_id, time_text, target)
+    if date_text is None:
+        # The portal also shows today's ongoing sidebar in future months.
+        # These items are collected in the month they actually overlap.
+        if not date_id and RANGE_MARK_PATTERN.search(time_text) and len(extract_month_day_tokens(time_text)) >= 2:
+            return None
+        raise ValueError('공식 일정의 날짜를 확인하지 못했습니다. 기존 자료를 유지합니다.')
 
     raw_brand = extract_brand_names(item)
     title = title_link.inner_text().strip()
@@ -169,7 +194,7 @@ def extract_schedule_item(item: Any, target: MonthTarget) -> dict[str, str] | No
         "brand": resolve_brand(raw_brand, title, category, link),
         "category": category,
         "title": title,
-        "date": f"{build_date_string(date_id, time_text, target)} {time_text}".strip(),
+        "date": f"{date_text} {time_text}".strip(),
         "link": link,
     }
 
@@ -245,7 +270,8 @@ def crawl_official_schedule(progress_callback: ProgressCallback | None = None) -
     if not collected:
         raise RuntimeError("공식 일정 항목을 수집하지 못했습니다.")
 
-    unique_items = list({f"{item['title']}|{item['date']}|{item['link']}": item for item in collected}.values())
+    # The same item appears both on its start day and in later ongoing sections.
+    unique_items = list({f"{item['title']}|{item['date'].replace(' Ongoing', '')}|{item['link']}": item for item in reversed(collected)}.values())
     unique_items.sort(key=lambda item: item["date"])
     save_json("schedule_data.json", unique_items)
     if progress_callback:

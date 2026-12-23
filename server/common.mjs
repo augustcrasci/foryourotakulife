@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 export const DAY_KEYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-export const SOURCES = { onsen: '音泉', qlover: 'QloveR', culuchera: 'Culuchera', youtube: 'YouTube', radiko: 'Radiko', audee: 'AuDee', anime: '애니메이션', imas: '아이마스', imasdb: 'imas-db 방송표' };
+export const SOURCES = { 'onsen-tickets': '온센 티켓·응모', onsen: '音泉', qlover: 'QloveR', culuchera: 'Culuchera', youtube: 'YouTube', radiko: 'Radiko', audee: 'AuDee', anime: '애니메이션', imas: '아이마스', imasdb: 'imas-db 방송표' };
 export const idFor = (source, kind, key) => `${source}:${kind}:${createHash('sha256').update(String(key)).digest('hex').slice(0, 32)}`;
 export const safeUrl = (value) => { try { const u = new URL(value); return ['https:', 'http:'].includes(u.protocol) && !u.username && !u.password ? u.href : null; } catch { return null; } };
 export const cleanText = (value, max = 1000) => String(value ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);

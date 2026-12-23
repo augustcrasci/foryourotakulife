@@ -44,7 +44,7 @@ def parse(data):
             cells = row.find_all('td', recursive=False)
             if len(cells) != len(headers):
                 raise ValueError('프로그램 목록의 열 구성이 변경되었습니다.')
-            link = cells[0].find('a', href=re.compile(r'^/bangumi/title/\d+$'))
+            link = cells[0].find('a', href=re.compile(r'^/(?:bangumi/)?title/\d+$'))
             if not link:
                 continue
             title_id = link['href'].rsplit('/', 1)[1]
@@ -62,7 +62,7 @@ def parse(data):
             section = sections.get(label)
             return '\n'.join(text(n) for n in section.find_all(['p', 'ul'], recursive=False)) if section else ''
         personality = sections.get('パーソナリティ')
-        category = soup.find('a', href=re.compile(r'^/bangumi/title/category/\d+$'))
+        category = soup.find('a', href=re.compile(r'^/(?:bangumi/)?title/category/\d+$'))
         official = soup.find('a', string=re.compile('番組の公式サイト'))
         if not official:
             official = next((a for a in soup.select('a[href]') if text(a) == '番組の公式サイト'), None)

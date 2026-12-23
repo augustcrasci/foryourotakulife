@@ -228,6 +228,7 @@ export async function fetchQloverPortalSettings() {
   }
 
   const response = await fetch(QLOVER_PORTAL_SETTINGS_URL, {
+    signal: AbortSignal.timeout(20000),
     headers: {
       'user-agent': 'Mozilla/5.0',
       accept: 'application/json',
@@ -273,9 +274,9 @@ export function buildQloverContentPagePath(content) {
   return `/${detailPath}/${contentCode}`;
 }
 
-async function normalizeHeaders({ siteId, refererPath } = {}, settings, hasBody = false) {
-  const cookie = getQloverCookie();
-  const authState = await getQloverAuthState();
+async function normalizeHeaders({ siteId, refererPath, publicMetadata = false } = {}, settings, hasBody = false) {
+  const cookie = publicMetadata ? null : getQloverCookie();
+  const authState = publicMetadata ? null : await getQloverAuthState();
   const referer = refererPath
     ? refererPath.startsWith('http')
       ? refererPath
@@ -328,6 +329,7 @@ export async function fetchQloverApiResponse(apiPath, options = {}) {
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     let headers = await normalizeHeaders(options, settings, body !== undefined);
     let response = await fetch(requestUrl, {
+      signal: AbortSignal.timeout(20000),
       method,
       headers,
       body,

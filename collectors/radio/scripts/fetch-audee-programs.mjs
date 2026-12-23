@@ -135,9 +135,9 @@ async function fetchAllSites(settings) {
     const url = new URL(
       `${settings.apiBaseUrl}${ALL_SITES_PATH.replace(':fanclub_group_id', settings.fanclubGroupId)}`,
     );
-    url.searchParams.set('perPage', String(SITE_PER_PAGE));
+    url.searchParams.set('per_page', String(SITE_PER_PAGE));
     url.searchParams.set('page', String(page));
-    url.searchParams.set('sortType', String(SITE_SORT_TYPE));
+    url.searchParams.set('sort_type', String(SITE_SORT_TYPE));
 
     const payload = await fetchJson(
       url.toString(),
@@ -174,7 +174,7 @@ function buildAudeeContentPayload(item, siteId, detailUrl) {
     0,
   );
   const mediaType = Number(item?.video_media_type?.id ?? item?.videoMediaType?.id ?? 2);
-  const freeByTarget = videoDeliveryTargetId === 1;
+  const freeByTarget = videoDeliveryTargetId === 2;
   const freeByPeriod = freePartDurationSeconds > 0;
   const downloadable = [1, 2].includes(mediaType) && Boolean(item?.active_video_filename);
 
@@ -257,6 +257,7 @@ async function fetchAllMediaContentsBySite(site, channelUrlBySiteId) {
       bucket.push(buildAudeeContentPayload(item, siteId, refererUrl));
     }
 
+    if (page * payload.perPage >= payload.total) break;
     page += 1;
   }
 

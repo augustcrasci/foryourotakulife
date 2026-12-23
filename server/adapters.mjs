@@ -13,8 +13,8 @@ export function radioRows(source, data) {
     const contents = Array.isArray(e.contents) ? e.contents : [];
     const platformUrl = source === 'onsen' && e.slug ? `https://www.onsen.ag/program/${encodeURIComponent(e.slug)}` : null;
     const summary = { id, source, title, performers, days, cadence, scheduleText: cleanText(e.schedule?.raw, 300), image: safeUrl(e.imageUrl), url: platformUrl || safeUrl(e.officialUrl), platformUrl, updatedAt, episodeCount: contents.length, downloadedCount: contents.filter(x => x.downloaded).length };
-    const detail = { ...summary, people: (e.performers || []).map(p => typeof p === 'string' ? { name: cleanText(p, 100) } : { id: p.id ? String(p.id) : null, name: cleanText(p.name, 100) }), slug: e.slug, description: cleanText(e.description, 5000), guests: names(e.guests), originalId: String(e.id ?? e.slug) };
-    programs.push({ id, source, title, search: `${title} ${performers.join(' ')}`.toLowerCase(), days: days.join(','), cadence, summary, detail });
+    const detail = { ...summary, channelSlug: cleanText(e.channelSlug, 200), people: (e.performers || []).map(p => typeof p === 'string' ? { name: cleanText(p, 100) } : { id: p.id ? String(p.id) : null, name: cleanText(p.name, 100) }), slug: e.slug, description: cleanText(e.description, 5000), guests: names(e.guests), originalId: String(e.id ?? e.slug) };
+    programs.push({ id, source, title, search: `${title} ${performers.join(' ')} ${e.channelSlug === 'youtube-imas-official' ? '아이마스 아이돌마스터 imas idolmaster' : ''}`.toLowerCase(), days: days.join(','), cadence, summary, detail });
     const seen = new Set();
     for (const [sourceOrder, c] of contents.entries()) {
       const key = c.contentCode ?? c.id;
@@ -25,7 +25,7 @@ export function radioRows(source, data) {
       const parsed = [c.startTime, c.uploadDate, c.displayDate, c.releasedAt, c.deliveryDateText].map(parseSourceDate).find(Boolean);
       // Only actual detail links are exposed; media/authenticated stream URLs stay in the source project.
       const directUrl = safeUrl(c.detailUrl) || (source === 'youtube' && /^[\w-]{11}$/.test(String(key)) ? `https://www.youtube.com/watch?v=${key}` : null);
-      const ep = { id: epId, parentId: id, source, title: cleanText(c.title || c.deliveryDateText || '제목 없는 회차', 500), programTitle: title, contentKey: String(key), slug: e.slug, kind: c.isOmake ? 'bonus' : 'episode', date: parsed?.date || null, time: parsed?.time || null, precision: parsed?.precision || 'unknown', broadcastDate: parsed?.broadcastDate || null, rawDate: cleanText(c.displayDate || c.deliveryDateText || '', 200), premium: !!c.premium, freePart: !!c.freePart, downloaded: !!c.downloaded, downloadable: !!c.downloadable, guests: names(c.guests), url: directUrl || summary.url, linkLabel: directUrl ? '회차 원문' : '프로그램 원문', updatedAt };
+      const ep = { id: epId, parentId: id, source, title: cleanText(c.title || c.deliveryDateText || '제목 없는 회차', 500), programTitle: title, contentKey: String(key), slug: e.slug, durationSeconds: Number.isFinite(Number(c.durationSeconds)) && Number(c.durationSeconds) > 0 ? Number(c.durationSeconds) : null, kind: c.isOmake ? 'bonus' : 'episode', date: parsed?.date || null, time: parsed?.time || null, precision: parsed?.precision || 'unknown', broadcastDate: parsed?.broadcastDate || null, rawDate: cleanText(c.displayDate || c.deliveryDateText || '', 200), premium: source==='audee' && c.videoDeliveryTargetId!=null ? Number(c.videoDeliveryTargetId)!==2 : !!c.premium, free:!!c.free, downloadedAsFreePart:!!c.downloadedAsFreePart, freePart: !!c.freePart, downloaded: !!c.downloaded, downloadable: !!c.downloadable, guests: names(c.guests), url: directUrl || summary.url, linkLabel: directUrl ? '회차 원문' : '프로그램 원문', updatedAt };
       episodes.push({ id: epId, source, programId: id, date: ep.date, title: ep.title, summary: ep });
       ep.sourceOrder = sourceOrder;
     }
@@ -105,7 +105,7 @@ export function imasRows(schedule, tickets, birthdays, changes) {
     const parsed = parseSourceDate(a.deadline);
     if (!parsed) continue;
     const id = idFor('imas', 'deadline', `${group.live_name}|${a.phase_title}|${a.deadline}`);
-    events.push({ id, source: 'imas', kind: 'deadline', date: parsed.date, summary: { id, source: 'imas', kind: 'deadline', title: cleanText([group.live_name, a.phase_title].filter(Boolean).join(' · '), 500), brand: cleanText(a.brand || group.brand, 100), date: parsed.date, time: parsed.time, precision: parsed.precision, url: safeUrl(a.description), updatedAt, provisionalId: true } });
+    events.push({ id, source: 'imas', kind: 'deadline', date: parsed.date, summary: { id, source: 'imas', kind: 'deadline', applicationType: 'ticket', phase: cleanText(a.phase_title, 250), startAt: a.start_at || null, rawPeriod: cleanText(a.display_period, 700), title: cleanText([group.live_name, a.phase_title].filter(Boolean).join(' · '), 500), brand: cleanText(a.brand || group.brand, 100), date: parsed.date, time: parsed.time, precision: parsed.precision, url: safeUrl(a.description), updatedAt, provisionalId: true } });
   }
   for (const [day, people] of Object.entries(birthdays)) {
     if (!/^\d{1,2}\/\d{1,2}$/.test(day) || !Array.isArray(people)) continue;

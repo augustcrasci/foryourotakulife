@@ -3,17 +3,21 @@ import { mkdirSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { ROOT } from './config.mjs';
+import { sourceEnvironment } from './source-settings.mjs';
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 export function historyUrl(kind, url) {
   const patterns = { programs: /^https:\/\/imas-db\.jp\/bangumi\/title\/(?:category\/\d+)?$/, profile: /^https:\/\/imas-db\.jp\/bangumi\/title\/\d+$/, episodes: /^https:\/\/imas-db\.jp\/bangumi\/title\/\d+\/program$/, catalog: /^https:\/\/imas-db\.jp\/song\/event\/$/, setlist: /^https:\/\/imas-db\.jp\/song\/event\/[A-Za-z0-9_-]+\.html$/ };
-  if (typeof url !== 'string' || !patterns[kind]?.test(url)) throw fail('imas-db의 프로그램 회차 또는 공연 상세 주소를 확인해 주세요.');
+  const legacy = typeof url === 'string' ? url.replace(/^https:\/\/bangumi\.imas-db\.jp\//, 'https://imas-db.jp/bangumi/') : url;
+  if (typeof url !== 'string' || !patterns[kind]?.test(legacy)) throw fail('imas-db의 프로그램 회차 또는 공연 상세 주소를 확인해 주세요.');
   return url;
 }
 export function parseHistory(config, input) {
   return new Promise((resolve, reject) => {
-    const python = config.pythonPath || path.join(ROOT, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-    const child = spawn(python, [path.join(ROOT, 'scripts/parse-imasdb-history.py')], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const python = config.pythonPath || sourceEnvironment(config, 'imasdb').PYTHON_PATH || path.join(ROOT, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+    const env = { ...process.env, PYTHONIOENCODING: 'utf-8' };
+    for (const key of Object.keys(env)) if (/OTAKU_ADMIN_TOKEN|COOKIE|TOKEN|SECRET|PASSWORD|MAL_CLIENT|AUTH_JSON/i.test(key)) delete env[key];
+    const child = spawn(python, [path.join(ROOT, 'scripts/parse-imasdb-history.py')], { env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     const chunks = [], errors = []; let bytes = 0;
     const timer = setTimeout(() => { child.kill(); reject(fail('과거 자료 해석 시간이 초과되었습니다.', 502)); }, 30000);
     child.on('error', error => { clearTimeout(timer); reject(fail(`과거 자료 해석기를 실행하지 못했습니다: ${error.message}`, 502)); });
@@ -51,7 +55,9 @@ export function createHistory(config, { fetchImpl = fetch } = {}) {
   async function ingest(kind, url, html) {
     historyUrl(kind, url);
     const catalog = db.prepare("SELECT detail FROM items WHERE kind='catalog' AND json_extract(detail,'$.sourceUrl')=?").get(url);
-    return save(await parseHistory(config, { kind, url, html, catalog: catalog ? JSON.parse(catalog.detail) : null }));
+    const currentUrl = url.replace(/^https:\/\/imas-db\.jp\/bangumi\//, 'https://bangumi.imas-db.jp/');
+    const parsed = await parseHistory(config, { kind, url: currentUrl, html, catalog: catalog ? JSON.parse(catalog.detail) : null });
+    return save({ ...parsed, url });
   }
   async function collect(kind, url, { force = false } = {}) {
     historyUrl(kind, url);
@@ -60,7 +66,8 @@ export function createHistory(config, { fetchImpl = fetch } = {}) {
     if (!force && previous?.fetched_at && Date.now() - Date.parse(previous.fetched_at) < 24 * 3600000) return { cached: true, fetchedAt: previous.fetched_at, count: db.prepare('SELECT count(*) AS n FROM items WHERE page_url=?').get(url).n };
     pending = url;
     try {
-      const response = await fetchImpl(url, { signal: AbortSignal.timeout(20000), redirect: 'error', headers: { 'User-Agent': 'OtakuLifeDesk/0.1 (personal local calendar)' } });
+      const currentUrl = url.replace(/^https:\/\/imas-db\.jp\/bangumi\//, 'https://bangumi.imas-db.jp/');
+      const response = await fetchImpl(currentUrl, { signal: AbortSignal.timeout(20000), redirect: 'error', headers: { 'User-Agent': 'OtakuLifeDesk/0.1 (personal local calendar)' } });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const reader = response.body.getReader(), chunks = []; let bytes = 0;
       try { while (true) { const { done, value } = await reader.read(); if (done) break; bytes += value.length; if (bytes > 3 * 1024 * 1024) { await reader.cancel(); throw new Error('페이지 크기 제한 3MB 초과'); } chunks.push(value); } } finally { reader.releaseLock(); }
@@ -84,5 +91,5 @@ export function createHistory(config, { fetchImpl = fetch } = {}) {
     const catalog = items.find(x => x.kind === 'programs'), profile = items.find(x => x.kind === 'profile');
     return items.length ? { ...(catalog ? JSON.parse(catalog.summary) : {}), ...(profile ? JSON.parse(profile.summary) : {}) } : null;
   }
-  return { collect, ingest, list, programInfo, get: id => { const row = db.prepare('SELECT detail FROM items WHERE id=?').get(id); return row ? JSON.parse(row.detail) : null; }, status: () => ({ pending, pages: db.prepare('SELECT * FROM pages ORDER BY fetched_at DESC').all() }), close: () => db.close() };
+  return { collect, ingest, list, allDetails: (kind, limit = 10000) => db.prepare('SELECT detail FROM items WHERE kind=? LIMIT ?').all(kind, limit).map(r => JSON.parse(r.detail)), programInfo, get: id => { const row = db.prepare('SELECT detail FROM items WHERE id=?').get(id); return row ? JSON.parse(row.detail) : null; }, status: () => ({ pending, pages: db.prepare('SELECT * FROM pages ORDER BY fetched_at DESC').all() }), close: () => db.close() };
 }

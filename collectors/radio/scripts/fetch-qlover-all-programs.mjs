@@ -141,6 +141,7 @@ async function fetchAllContents() {
       {
         siteId: settings.fanclubSiteId,
         refererPath: '/portal/videos',
+        publicMetadata: true,
       },
     );
     const listData = payload?.data?.nfc_contents_list;

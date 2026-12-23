@@ -48,7 +48,8 @@ export function createPeople(db,history) {
       const b=JSON.parse(r.summary),profile=profiles.get(b.titleId);
       entries.push({kind:'broadcasts',item:{id:b.id,titleId:b.titleId,title:b.programTitle||b.title,date:b.date,time:b.time,episodeTitle:b.episodeTitle,url:profile?.officialUrl||profile?.sourceUrl},people:[...(b.cast?.hosts?.length?b.cast.hosts:profile?.personalities||[]).map(x=>plain(x,'imasdb','진행')),...(b.cast?.episodePeople||[]).map(x=>plain(x,'imasdb','회차 표기'))]});
     }
-    for(const row of history.list({kind:'episodes',limit:10000}).items){const h=history.get(row.id);entries.push({kind:'history',item:{id:h.id,titleId:h.titleId,title:h.title,date:h.date,url:h.sourceUrl},people:(h.mentionedPeople||[]).map(x=>plain(x,'imasdb','본문 등장 · 출연/결석 여부는 원문 확인'))});}
+    const historyEpisodes=history.allDetails?history.allDetails('episodes',10000):history.list({kind:'episodes',limit:10000}).items.map(row=>history.get(row.id)).filter(Boolean);
+    for(const h of historyEpisodes){entries.push({kind:'history',item:{id:h.id,titleId:h.titleId,title:h.title,date:h.date,url:h.sourceUrl},people:(h.mentionedPeople||[]).map(x=>plain(x,'imasdb','본문 등장 · 출연/결석 여부는 원문 확인'))});}
     cached=buildPeopleIndex(entries);stamp=next;return cached;
   }
   const summary=p=>({id:p.id,name:p.name,aliases:p.aliases,counts:p.counts,ambiguous:p.ambiguous,nameOnly:p.nameOnly});

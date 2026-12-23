@@ -119,7 +119,7 @@ export function createRecords(user, index, config) {
     for (const t of data.tables.targets) { if (!['radio', 'anime', 'imas'].includes(t.domain)) raise('기록 종류가 올바르지 않습니다.'); json(t.snapshot, object); }
     for (const f of data.tables.favorites) json(f.snapshot, object);
     for (const d of data.tables.drafts) json(d.payload, v => object(v) && typeof v.body === 'string' && v.body.length <= 100000);
-    for (const s of data.tables.settings) if (s.key === 'startPage' && !['/today', '/radio', '/anime', '/imas', '/calendar', '/records', '/library', '/interests', '/settings'].includes(s.value)) raise('시작 화면 설정이 올바르지 않습니다.');
+    for (const s of data.tables.settings) if (s.key === 'startPage' && !['/applications', '/today', '/radio', '/anime', '/imas', '/imas/past', '/imas/history', '/calendar', '/records', '/library', '/interests', '/people', '/settings'].includes(s.value)) raise('시작 화면 설정이 올바르지 않습니다.');
     await backup(true); user.exec('BEGIN IMMEDIATE');
     try {
       for (const table of TABLES) { const cols = columns[table]; const statement = user.prepare(`INSERT OR ${input.conflict === 'keep' ? 'IGNORE' : 'REPLACE'} INTO ${table} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`); for (const row of data.tables[table]) statement.run(...cols.map(c => row[c])); }

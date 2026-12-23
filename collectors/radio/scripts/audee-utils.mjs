@@ -442,7 +442,7 @@ export async function fetchAudeeJsonAbsolute(url, { method = 'GET', body = null,
 
 export async function fetchAudeePortalSettings() {
   if (!portalSettingsPromise) {
-    portalSettingsPromise = fetchAudeeJsonAbsolute(AUDEE_SETTINGS_URL).then((payload) => ({
+    portalSettingsPromise = fetchAudeePublicJson(AUDEE_SETTINGS_URL).then((payload) => ({
       platformId: normalizeText(payload?.platform_id),
       fanclubSiteId: normalizeText(payload?.fanclub_site_id),
       fanclubGroupId: normalizeText(payload?.fanclub_group_id),
@@ -450,6 +450,12 @@ export async function fetchAudeePortalSettings() {
     }));
   }
   return portalSettingsPromise;
+}
+
+async function fetchAudeePublicJson(url, headers = {}) {
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(20000) });
+  if (!response.ok) throw new Error(`AuDee public list HTTP ${response.status}`);
+  return response.json();
 }
 
 export function buildAudeeApiHeaders(settings, siteId, refererUrl = `${AUDEE_ORIGIN}/portal/sites`) {
@@ -487,14 +493,12 @@ export async function fetchAudeeVideoPageDetail(contentCode, siteId, refererUrl)
 }
 
 export async function fetchAudeeSiteVideoPages(siteId, { page = 1, perPage = 100, refererUrl } = {}) {
-  const payload = await fetchAudeeJson(
-    `/fanclub_sites/${encodeURIComponent(siteId)}/video_pages?perPage=${encodeURIComponent(perPage)}&page=${encodeURIComponent(page)}`,
-    {
-      siteId,
-      refererUrl,
-    },
-  );
-  const container = payload?.data?.nfc_video_pages || payload?.data?.video_pages || payload?.data?.videoPages || {};
+  // Public metadata uses the same v2 endpoint as the logged-out program page.
+  // Do not attach expired playback credentials to this public listing.
+  const settings = await fetchAudeePortalSettings();
+  const payload = await fetchAudeePublicJson(`${settings.apiBaseUrl}/v2/fanclub_sites/${encodeURIComponent(siteId)}/video_pages?sort=-display_date&vod_type=0&per_page=${encodeURIComponent(perPage)}&page=${encodeURIComponent(page)}`, buildAudeeApiHeaders(settings, siteId, refererUrl));
+  const container = payload?.data?.video_pages;
+  if (!Array.isArray(container?.list) || !Number.isFinite(Number(container?.total))) throw new Error('AuDee public list schema changed');
   return {
     list: Array.isArray(container?.list) ? container.list : [],
     total: Number(container?.total || 0),

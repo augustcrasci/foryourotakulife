@@ -15,11 +15,11 @@ const db = openIndex(config.dataDir);
 const definitions = Object.entries({ onsen: 'radio', qlover: 'qlover', culuchera: 'culuchera', youtube: 'youtube', radiko: 'radiko', audee: 'audee' }).map(([id, f]) => {
   const original = path.join(config.radioPath, `data/${f}_schedule.json`), bundled = config.collectorRoot && path.join(config.collectorRoot, 'radio', `data/${f}_schedule.json`);
   const file = bundled && existsSync(bundled) ? bundled : original;
-  const extra = !config.publicMode && file !== original && existsSync(original) ? [original] : [];
+  const extra = !(config.publicMode || config.desktopMode) && file !== original && existsSync(original) ? [original] : [];
   return { id, files: [file, ...extra], adapt: values => {
     const rows = radioRows(id, values[0]);
     rows.fetchedCount=rows.count;
-    return config.publicMode ? rows : retainRadioLibrary(rows, db.prepare("SELECT * FROM episodes WHERE source=? AND json_extract(summary,'$.downloaded')=1").all(id), values[1] ? radioRows(id, values[1]).episodes : [], db.prepare('SELECT * FROM programs WHERE source=?').all(id));
+    return (config.publicMode || config.desktopMode&&!config.desktopDownloads) ? rows : retainRadioLibrary(rows, db.prepare("SELECT * FROM episodes WHERE source=? AND json_extract(summary,'$.downloaded')=1").all(id), values[1] ? radioRows(id, values[1]).episodes : [], db.prepare('SELECT * FROM programs WHERE source=?').all(id));
   } };
 });
 const compiledAnime = [config.animePath, workerData.config.animePath].map(root => path.join(root, 'data/anime_schedule_compiled.json')).find(existsSync);
@@ -31,6 +31,11 @@ definitions.push({ id: 'imasdb', files: [path.join(config.dataDir, 'imasdb/sched
   const map = new Map(); for (const r of db.prepare('SELECT id,summary FROM programs').all()) { const p = JSON.parse(r.summary); if (p.url) { const key = normalize(p.url); if (!map.has(key)) map.set(key, []); map.get(key).push(p.id); } }
   const events = data.entries.map(item => { const matches = [...new Set((item.links || []).flatMap(link => map.get(normalize(link)) || []))]; const parentId = matches.length === 1 ? matches[0] : null; return { id: item.id, source: 'imasdb', parentId, kind: item.kind, date: item.date, summary: { ...item, parentId, matchingCandidates: matches.length > 1 ? matches : [], programTitle: item.title, title: item.episodeTitle ? `${item.title} ${item.episodeTitle}` : item.title } }; });
   return { programs: [], episodes: [], events, updatedAt: data.updatedAt, count: events.length };
+} });
+definitions.push({ id: 'onsen-tickets', files: [path.join(config.dataDir, 'applications/onsen.json')], adapt: values => {
+  const data = values[0];
+  if (!Array.isArray(data.entries)) throw Error('온센 응모 데이터 형식 오류');
+  return { programs: [], episodes: [], events: data.entries.map(item => ({ id: item.id, source: 'onsen-tickets', kind: 'deadline', date: item.date, summary: item })), updatedAt: data.updatedAt, count: data.entries.length };
 } });
 const programInsert = db.prepare('INSERT OR REPLACE INTO programs VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
 const episodeInsert = db.prepare('INSERT OR REPLACE INTO episodes VALUES (?, ?, ?, ?, ?, ?)');
@@ -56,14 +61,14 @@ try {
       const rawStamp = await fingerprint(def.files), old = db.prepare('SELECT fingerprint FROM sources WHERE id=?').get(def.id);
       let collectedAt = null;
       try { const saved = JSON.parse(await readFile(path.join(config.dataDir, `refresh/${def.id}.json`), 'utf8')); if (Number.isFinite(Date.parse(saved.completedAt))) collectedAt = saved.completedAt; } catch {}
-      const stamp = `${rawStamp}|${collectedAt || ''}`;
+      const stamp = `${rawStamp}|${collectedAt || ''}${def.id === 'imas' ? '|application-fields-v1' : ''}`;
       if (!workerData.force && !(def.id === 'imasdb' && programsChanged) && old?.fingerprint === `v8:${stamp}`) { db.prepare('UPDATE sources SET error=NULL WHERE id=?').run(def.id); continue; }
       const values = [];
       for (const f of def.files) values.push(JSON.parse((await readFile(f, 'utf8')).replace(/^\uFEFF/, '')));
       if (def.id === 'imas' && values[3]?.errors?.length) throw new Error('일부 수집 단계가 실패했습니다.');
       const rows = def.adapt(values);
-      validateCollection(rows,previous?.count||0);
-      if (config.publicMode) for (const row of [...rows.programs, ...rows.episodes, ...rows.events, ...(rows.works || [])]) { row.summary = publicMetadata(row.summary); if (row.detail) row.detail = publicMetadata(row.detail); }
+      if (def.id !== 'onsen-tickets') validateCollection(rows,previous?.count||0);
+      if (config.publicMode || config.desktopMode&&(!config.desktopDownloads||!rows.programs.length)) for (const row of [...rows.programs, ...rows.episodes, ...rows.events, ...(rows.works || [])]) { row.summary = publicMetadata(row.summary); if (row.detail) row.detail = publicMetadata(row.detail); }
       if (await fingerprint(def.files) !== rawStamp) throw new Error('자료가 갱신 중입니다. 잠시 후 다시 확인합니다.');
       if (collectedAt) { rows.updatedAt = collectedAt; for (const row of [...rows.programs, ...rows.episodes, ...rows.events, ...(rows.works || [])]) { row.summary.updatedAt = collectedAt; if (row.detail) row.detail.updatedAt = collectedAt; } }
       db.exec('BEGIN IMMEDIATE'); transaction = true;
